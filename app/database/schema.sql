@@ -1018,4 +1018,104 @@ CREATE TABLE project_drafts (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 CREATE INDEX ix_project_drafts_id ON project_drafts (id);
 
+CREATE TABLE audience_demands (
+  id INTEGER NOT NULL AUTO_INCREMENT,
+  tenant_id INTEGER NOT NULL,
+  user_id INTEGER NOT NULL,
+  artist_id INTEGER NOT NULL,
+  city VARCHAR(128) NOT NULL,
+  month VARCHAR(7) NOT NULL,
+  status VARCHAR(32) NOT NULL DEFAULT 'active',
+  created_at DATETIME NOT NULL,
+  updated_at DATETIME NOT NULL,
+  revision INTEGER NOT NULL DEFAULT 1,
+  PRIMARY KEY (id),
+  CONSTRAINT uq_audience_demand_scope UNIQUE (tenant_id, user_id, artist_id, city, month),
+  FOREIGN KEY (tenant_id) REFERENCES tenants (id),
+  FOREIGN KEY (user_id) REFERENCES users (id),
+  FOREIGN KEY (artist_id) REFERENCES artists (id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE INDEX ix_audience_demand_board ON audience_demands (tenant_id, city, month, status);
+
+CREATE TABLE surveys (
+  id INTEGER NOT NULL AUTO_INCREMENT,
+  tenant_id INTEGER NOT NULL,
+  owner_id INTEGER NOT NULL,
+  public_token VARCHAR(64) NOT NULL,
+  status VARCHAR(24) NOT NULL,
+  revision INTEGER NOT NULL,
+  draft_config JSON NOT NULL,
+  published_version INTEGER,
+  created_at DATETIME NOT NULL,
+  updated_at DATETIME NOT NULL,
+  PRIMARY KEY (id),
+  FOREIGN KEY(tenant_id) REFERENCES tenants (id),
+  FOREIGN KEY(owner_id) REFERENCES users (id),
+  UNIQUE (public_token)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE INDEX ix_survey_owner ON surveys (tenant_id, owner_id);
+
+CREATE TABLE survey_versions (
+  id INTEGER NOT NULL AUTO_INCREMENT,
+  survey_id INTEGER NOT NULL,
+  version INTEGER NOT NULL,
+  config JSON NOT NULL,
+  published_at DATETIME NOT NULL,
+  PRIMARY KEY (id),
+  CONSTRAINT uq_survey_version UNIQUE (survey_id, version),
+  FOREIGN KEY(survey_id) REFERENCES surveys (id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE survey_participants (
+  id INTEGER NOT NULL AUTO_INCREMENT,
+  survey_id INTEGER NOT NULL,
+  phone_digest VARCHAR(64) NOT NULL,
+  masked_phone VARCHAR(24) NOT NULL,
+  submission_count INTEGER NOT NULL,
+  PRIMARY KEY (id),
+  CONSTRAINT uq_survey_phone UNIQUE (survey_id, phone_digest),
+  FOREIGN KEY(survey_id) REFERENCES surveys (id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE survey_submissions (
+  id INTEGER NOT NULL AUTO_INCREMENT,
+  survey_id INTEGER NOT NULL,
+  participant_id INTEGER NOT NULL,
+  version INTEGER NOT NULL,
+  submission_key VARCHAR(128) NOT NULL,
+  content_digest VARCHAR(64) NOT NULL,
+  phone_verified INTEGER NOT NULL,
+  status VARCHAR(24) NOT NULL,
+  invalid_reason VARCHAR(1000) NOT NULL,
+  receipt JSON NOT NULL,
+  submitted_at DATETIME NOT NULL,
+  PRIMARY KEY (id),
+  CONSTRAINT uq_survey_submission_key UNIQUE (survey_id, submission_key),
+  FOREIGN KEY(survey_id) REFERENCES surveys (id),
+  FOREIGN KEY(participant_id) REFERENCES survey_participants (id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE INDEX ix_survey_submission_filter ON survey_submissions (survey_id, version, status, submitted_at);
+
+CREATE TABLE survey_answers (
+  id INTEGER NOT NULL AUTO_INCREMENT,
+  submission_id INTEGER NOT NULL,
+  question_id VARCHAR(64) NOT NULL,
+  value JSON NOT NULL,
+  PRIMARY KEY (id),
+  CONSTRAINT uq_survey_answer UNIQUE (submission_id, question_id),
+  FOREIGN KEY(submission_id) REFERENCES survey_submissions (id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE survey_audits (
+  id INTEGER NOT NULL AUTO_INCREMENT,
+  survey_id INTEGER NOT NULL,
+  actor_id INTEGER NOT NULL,
+  action VARCHAR(32) NOT NULL,
+  details JSON NOT NULL,
+  created_at DATETIME NOT NULL,
+  PRIMARY KEY (id),
+  FOREIGN KEY(survey_id) REFERENCES surveys (id),
+  FOREIGN KEY(actor_id) REFERENCES users (id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 SET FOREIGN_KEY_CHECKS = 1;

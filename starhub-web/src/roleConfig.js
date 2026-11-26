@@ -10,10 +10,10 @@ export const roleMeta = {
 }
 export const navigationByRole = {
   Admin: [item('/users', '创建角色账号', '创建账号'), item('/admin/data', '数据接入', '数据接入')],
-  B: [item('/', '经营工作台', '首页'), item('/operations/projects', '项目运营', '项目'), item('/operations/tasks', '执行待办', '待办'), item('/artist', '艺人智策', '艺人'), item('/generate', 'AI 宣发', '宣发')],
+  B: [item('/', '经营工作台', '首页'), item('/operations/projects', '项目运营', '项目'), item('/operations/tasks', '执行待办', '待办'), item('/operations/surveys', '调查问卷', '问卷'), item('/artist', '艺人智策', '艺人'), item('/generate', 'AI 宣发', '宣发')],
   Brand: [item('/', '品牌工作台', '首页'), item('/partnership/opportunities', '合作候选', '候选'), item('/partnership/evidence', '效果与证据', '证据'), item('/artist', '受众洞察', '受众'), item('/generate', 'AI 品宣', '品宣')],
   G: [item('/', '城市工作台', '首页'), item('/city/projects', '城市项目', '项目'), item('/city/review', '审批与安全', '核验'), item('/city/impact', '文旅成效', '成效'), item('/generate', '城市宣发', '宣发')],
-  C: [item('/', '我的现场', '首页'), item('/audience/discover', '演出发现', '发现'), item('/audience/reservations', '我的预约', '预约'), item('/artist', '艺人查询', '艺人')],
+  C: [item('/', '我的现场', '首页'), item('/audience/discover', '演出发现', '发现'), item('/audience/demand', '地区呼声榜', '呼声'), item('/audience/reservations', '我的预约', '预约'), item('/artist', '艺人查询', '艺人')],
   Investor: [item('/', '资方工作台', '首页'), item('/investment/projects', '项目评估', '项目'), item('/investment/safeguards', '资金与风险', '资金风险'), item('/artist', '市场与艺人', '艺人')],
   Artist: [item('/', '艺人工作台', '首页'), item('/performer/profile', '我的资料', '资料'), item('/performer/opportunities', '演出机会', '演出机会'), item('/generate', 'AI 宣发', '宣发')],
 }
@@ -43,6 +43,7 @@ export function roleFromUser(user) {
 export function canAccessRoute(role, path) {
   if (navigationByRole[role]?.some(i => i.to === path)) return true
   if (role === 'Admin') return false
+  if (/^\/operations\/surveys\/[^/]+\/?$/.test(path)) return role === 'B'
   if (/^\/show\/[^/]+$/.test(path)) return true
   if (/^\/projects\/[^/]+$/.test(path)) return role === 'B'
   return false

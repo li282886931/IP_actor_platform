@@ -283,7 +283,7 @@ export function NavIcon({ to, ...props }) {
     '/admin/data': GridIcon, '/operations/projects': ClapperIcon, '/operations/tasks': CheckSquareIcon,
     '/partnership/opportunities': CompassIcon, '/partnership/evidence': CheckSquareIcon,
     '/city/projects': ClapperIcon, '/city/review': CheckSquareIcon, '/city/impact': GridIcon,
-    '/audience/discover': CompassIcon, '/audience/reservations': TicketIcon,
+    '/audience/discover': CompassIcon, '/audience/demand': GridIcon, '/audience/reservations': TicketIcon,
   })[to] || HomeIcon
   return <Icon {...props} />
 }

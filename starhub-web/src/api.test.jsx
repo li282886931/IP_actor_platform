@@ -2,6 +2,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import API, { agentChat, listAgentSources, generateAI, generateAIStream, getInvestorWorkspace, getArtistWorkspace, getAdminWorkspace, getBusinessWorkspace, getBrandWorkspace, getGovernmentWorkspace, getAudienceWorkspace, mockOrder, createUser, updateUser } from './api'
 import { createProject, createProjectVersion, calculateFinance, calculateShow } from './api'
 import { generateAIImage, getAIImage } from './api'
+import { getAudienceDemand, submitAudienceDemand } from './api'
 import {
   activateDataSourceRegistration,
   createCustomConnectorDefinition,
@@ -31,6 +32,26 @@ afterEach(() => {
   localStorage.clear()
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
+})
+
+it('queries and updates audience intent using the current account and space', async () => {
+  localStorage.setItem('starhub-token', 'audience-session')
+  localStorage.setItem('starhub-tenant', JSON.stringify({ id: 9 }))
+  const get = vi.spyOn(API, 'get').mockResolvedValue({})
+  const post = vi.spyOn(API, 'post').mockResolvedValue({})
+  const params = { city: '成都', month: '2026-12', limit: 100 }
+  const intent = { artist_id: 7, city: '成都', month: '2026-12', action: 'want', request_key: 'audience-key' }
+  await getAudienceDemand(params)
+  await submitAudienceDemand(intent)
+  const headers = { Authorization: 'Bearer audience-session', 'X-Tenant-Id': '9' }
+  expect(get).toHaveBeenCalledWith('/collaboration/audience-demand', { params, headers })
+  expect(post).toHaveBeenCalledWith('/collaboration/audience-demand', intent, { headers })
+  localStorage.setItem('starhub-token', 'switched-audience')
+  localStorage.setItem('starhub-tenant', '{invalid')
+  await getAudienceDemand(params)
+  expect(get).toHaveBeenLastCalledWith('/collaboration/audience-demand', {
+    params, headers: { Authorization: 'Bearer switched-audience' },
+  })
 })
 
 it('rejects an upstream SSE error instead of returning partial content as a completed generation', async () => {

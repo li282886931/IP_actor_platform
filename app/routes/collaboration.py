@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, Header
+from fastapi import APIRouter, Depends, Header, Query
 from sqlalchemy.orm import Session
 from app.core.responses import json_ok
 from app.database import get_db
@@ -8,6 +8,8 @@ from app.schemas.collaboration import (
 )
 from app.services.auth import resolve_request_context
 from app.services import collaboration as service
+from app.schemas.audience_demand import AudienceDemandIn, current_month
+from app.services import audience_demand as demand_service
 
 router = APIRouter(prefix="/collaboration", tags=["角色协作"])
 
@@ -20,6 +22,27 @@ def context(db: Session = Depends(get_db), authorization: str = Header(default="
 @router.get("")
 def overview(ctx=Depends(context), db: Session = Depends(get_db)):
     return json_ok(service.overview(db, ctx))
+
+
+@router.get("/audience-demand")
+def audience_demand_board(
+    city: str = Query(default="", max_length=128),
+    month: str | None = Query(default=None, pattern=r"^[1-9][0-9]{3}-(0[1-9]|1[0-2])$"),
+    limit: int = Query(default=50),
+    ctx=Depends(context), db: Session = Depends(get_db),
+):
+    demand_service.require_audience(ctx)
+    if limit not in (50, 100):
+        service.fail(422, "榜单范围请选择 Top 50 或 Top 100")
+    return json_ok(demand_service.board(db, ctx, city.strip(), month or current_month(), limit))
+
+
+@router.post("/audience-demand")
+def audience_demand_write(body: AudienceDemandIn, ctx=Depends(context), db: Session = Depends(get_db)):
+    demand_service.require_audience(ctx)
+    return json_ok(service.mutate(
+        db, ctx, "audience-demand", body, lambda: demand_service.set_intent(db, ctx, body),
+    ))
 
 
 @router.post("/grants")

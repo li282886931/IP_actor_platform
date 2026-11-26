@@ -40,6 +40,8 @@ export const getBusinessWorkspace = () => API.get('/workspaces/business', { head
 export const getBrandWorkspace = () => API.get('/workspaces/brand', { headers: generationHeaders() })
 export const getGovernmentWorkspace = () => API.get('/workspaces/government', { headers: generationHeaders() })
 export const getAudienceWorkspace = () => API.get('/workspaces/audience', { headers: generationHeaders() })
+export const getAudienceDemand = (params) => API.get('/collaboration/audience-demand', { params, headers: generationHeaders() })
+export const submitAudienceDemand = (data) => API.post('/collaboration/audience-demand', data, { headers: generationHeaders() })
 export const generateAIStream = async (data, handlers = {}) => {
   const response = await fetch(`${API.defaults.baseURL}/ai/generate/stream`, {
     method: 'POST',

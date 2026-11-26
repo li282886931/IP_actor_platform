@@ -1,4 +1,6 @@
 from .commerce import AIGeneration, Artist, Order, Show
+from .audience_demand import AudienceDemand
+from .surveys import Survey, SurveyVersion, SurveyParticipant, SurveySubmission, SurveyAnswer, SurveyAudit
 from .decision_platform import CityProfile, DecisionReport, DecisionRuleVersion, OperatingRecord
 from .collaboration import (
     CollaborationHistory, CollaborationItem, CollaborationReceipt, PersonalRecord,

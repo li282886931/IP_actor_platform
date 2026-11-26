@@ -31,7 +31,7 @@ root 页面仅创建角色账号。首次启动将仍使用原默认密码的 ro
 | 文件 | 作用 |
 |---|---|
 | `docker-compose.yml` | 四个服务、健康依赖、持久卷、日志轮转 |
-| `Dockerfile.backend` | Python 3.11，非 root 进程、单 worker |
+| `Dockerfile.backend` | Python 3.11，非 root 进程，包含 OCR 依赖与模型 |
 | `Dockerfile.web` | Node 22 构建、Nginx 1.28 服务 |
 | `deploy/nginx.conf` | `/api` 代理、SPA 路由和 SSE |
 | `deploy/bootstrap.py` | 生成秘密配置、构造连接 URL、初始化账号 |
@@ -49,6 +49,10 @@ root 页面仅创建角色账号。首次启动将仍使用原默认密码的 ro
 Compose 项目名默认为 `ip-actor-platform`，持久卷名带项目名前缀。可通过 `-p` 部署另一套隔离环境，同时修改网页端口。不要将旧版 MySQL 数据目录直接挂载到新版本容器。
 
 MySQL 默认 8.0，与项目现有数据库版本保持一致，使用 utf8mb4；升级数据库大版本需要另行验证。镜像拉取受 Docker Hub 网络和访问权限影响，有镜像代理时可设置 `PYTHON_IMAGE`、`NODE_IMAGE`、`NGINX_IMAGE`、`MYSQL_IMAGE`、`REDIS_IMAGE`，无需修改 Dockerfile。
+
+后端系统依赖默认从阿里云 Debian 镜像下载，可通过 `DEBIAN_MIRROR` 覆盖镜像站根地址（如 `https://mirrors.tuna.tsinghua.edu.cn`）。APT 下载设置 30 秒超时、2 次重试，Python 和 Node 依赖分别沿用 `PIP_INDEX_URL`、`NPM_REGISTRY`。
+
+网页镜像构建前会将锁文件中的 `bnpm.byted.org` 和 `registry.npmjs.org` 下载地址切换至 `NPM_REGISTRY`，保留版本、完整性校验及其他来源地址，避免公网服务器尝试访问内网包源。仓库原锁文件不改写。
 
 ## AI、网页读取与微信
 
@@ -105,6 +109,36 @@ docker compose --env-file deployment.env up -d --build backend
 
 实时来源还需配置空间、项目、角色、只读工具和 endpoint，并配置项目职责授权。环境变量不会自动创建来源记录或代表第三方已接通。`contract_required`、`adapter_required` 和 `runner_required` 目录项不会因为填写任意密钥而变为可测试或可启用。
 
+## 问卷配置与上线边界
+
+问卷管理、统计和脱敏导出仅供所属空间的主办方所有者访问；公开填写无需平台账号，也不会创建账号。`phone_mode=self` 为自填手机号，不验证号码归属，答卷标记 `phone_verified=false`，只能按所填号码累计限次，不能提供短信模式同等的防冒用保证。`phone_mode=sms` 必须短信验证；独立短信配置缺失时禁止发布短信问卷，发送接口返回 503 且不请求供应商。自填模式不需要 SMS 凭据，但仍需要安全的签名密钥。
+
+以下变量在 `deployment.env.example` 中提供默认值，仅注入 backend，不进入网页构建参数：
+
+| 变量 | 默认值与用途 |
+|---|---|
+| `SURVEY_SECRET_KEY` | 空值；代码回退至已有安全 `SECRET_KEY`。显式设置时使用至少 32 字符的随机密钥 |
+| `SURVEY_PUBLIC_BASE_URL` | 空值；前端以当前网页 origin 加 `public_path` 构造链接。正式分享应设置实际 HTTPS 公网 origin |
+| `SURVEY_SMS_SIGN_NAME`、`SURVEY_SMS_TEMPLATE_CODE` | 空值；填写已获批的阿里云短信签名、验证码模板，模板参数为 `code` |
+| `SURVEY_SMS_ACCESS_KEY_ID`、`SURVEY_SMS_ACCESS_KEY_SECRET` | 空值；独立且已授权的短信 AK/SK，不复用 OSS、模型或其他服务凭据 |
+| `SURVEY_SMS_REGION` | `cn-hangzhou` |
+| `SURVEY_SMS_TIMEOUT_SECONDS` | `10` 秒；供应商调用不自动重试 |
+| `SURVEY_SMS_PHONE_HOURLY_LIMIT` | `5`；同一手机号每小时发送上限 |
+| `SURVEY_SMS_IP_HOURLY_LIMIT` | `30`；同一来源 IP 每小时发送上限 |
+| `SURVEY_SMS_SURVEY_HOURLY_LIMIT` | `500`；同一问卷每小时发送上限 |
+| `SURVEY_SMS_GLOBAL_HOURLY_LIMIT` | `1000`；当前 Redis 前缀范围内每小时发送总上限 |
+| `SURVEY_REDIS_PREFIX` | `survey`；共享 Redis 的独立部署应设置不同前缀 |
+
+四项 SMS 凭据必须全部有效才视为本地配置完整，配置检查不会联系供应商，也不代表实际发送权限已核验。真实凭据只填写在后端部署环境中并保持文件权限 `0600`；修改后重新创建 backend 容器。手机号、来源 IP、问卷和全局发送预算在 Redis 原子预占，供应商发送失败仍计入预算，同一手机号另有 60 秒发送间隔。反向代理后的来源 IP 识别和限流效果须在实际网关链路核验。
+
+手机号在业务表中仅保存按问卷作用域计算的 HMAC-SHA256 摘要和掩码（如 `138****8000`），统计和导出不返回原始号码；短信发送时号码仍会传给授权供应商。身份凭据有效期为 3600 秒，前端仅在内存保存；修改手机号须清空身份并重新识别或验证。成功回执凭据有效期为 7 天，只用于确认已知提交，不返回答卷正文。问卷身份和回执签名区分用途与问卷，不能跨问卷使用。
+
+首次发布后 `phone_mode` 和 `phone_limit` 固定，后续题目版本共享同一问卷的手机号累计次数；无效化答卷不退还次数，复制为新草稿则使用新的问卷次数范围。发布配置保存不可变版本快照，编辑草稿不改变已发布版本。签名密钥须长期稳定：轮换 `SURVEY_SECRET_KEY`（或空值回退时的 `SECRET_KEY`）不仅令身份和回执失效，还会改变手机号摘要，影响已有参与者匹配与累计限次，须单独制定迁移方案。
+
+`app/database/schema.sql` 在既有表之后同步六张问卷表及其外键、唯一约束和索引：`surveys`、`survey_versions`、`survey_participants`、`survey_submissions`、`survey_answers`、`survey_audits`。其字段默认值与时间由 ORM 写入，SQL 快照不额外添加服务端默认值；这不是可直接重放到已有业务库的增量迁移脚本。
+
+本次集成的针对性测试覆盖环境模板、Compose 默认值与覆盖值、密钥回退、仅后端注入、模型 DDL 一致性和路由结构合同。真实短信发送、供应商模板及授权、HTTPS 公网域名与证书、实际网关限流、MySQL 并发事务验证和生产发布仍待执行；单元测试和 Compose 配置渲染不替代这些验收。本次不执行部署或真实短信 API。
+
 ## 报告和阿里 OSS 的当前边界
 
 默认沿用应用已有报告下载路径，报告文件写入持久卷。内部配置值 `OSS_PROVIDER` 保持现有本地模式，以保证生成报告后经 `/api/reports/files/...` 下载可用。
@@ -129,7 +163,7 @@ docker compose --env-file deployment.env down
 
 `down` 只停止和删除容器／网络，保留持久卷。不要对需要保留数据的环境执行 `down -v`。数据库初始凭据只在空卷初始化时生效；已有卷改环境变量不会自动修改服务内密码，需先完成数据库用户密码变更。
 
-应用当前启动会创建缺失表、补充既有列并更新既有参考资料；不是独立版本化迁移系统。单 worker 避免多个进程并发执行初始化。恢复或升级现有业务库前先备份，并核对当前初始化逻辑对参考资料的更新行为。当前旧版业务接口尚未完成统一权限治理，生产公网访问前需完成权限收敛；本套容器配置不代表应用已通过安全验收。
+应用当前启动会创建缺失表、补充既有列并更新既有参考资料；不是独立版本化迁移系统。启动脚本默认按 CPU 数设置 worker，数据库初始化通过跨进程文件锁串行执行。恢复或升级现有业务库前先备份，并核对当前初始化逻辑对参考资料的更新行为。当前旧版业务接口尚未完成统一权限治理，生产公网访问前需完成权限收敛；本套容器配置不代表应用已通过安全验收。
 
 备份数据库与本地报告：
 

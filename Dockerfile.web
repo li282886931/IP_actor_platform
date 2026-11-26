@@ -5,7 +5,9 @@ WORKDIR /app
 ARG NPM_REGISTRY=https://registry.npmmirror.com
 RUN npm config set registry ${NPM_REGISTRY}
 COPY starhub-web/package.json starhub-web/package-lock.json ./
-RUN npm ci
+COPY deploy/normalize-npm-lock.cjs /tmp/normalize-npm-lock.cjs
+RUN node /tmp/normalize-npm-lock.cjs package-lock.json "${NPM_REGISTRY}" \
+    && npm ci --no-audit --no-fund
 COPY starhub-web ./
 ARG VITE_API_BASE_URL=/api
 ENV VITE_API_BASE_URL=${VITE_API_BASE_URL}

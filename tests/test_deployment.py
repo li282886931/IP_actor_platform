@@ -12,6 +12,19 @@ from sqlalchemy.engine import make_url
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def test_backend_system_packages_use_a_configurable_domestic_mirror_and_timeouts():
+    dockerfile = (ROOT / "Dockerfile.backend").read_text()
+    compose = (ROOT / "docker-compose.yml").read_text()
+    template = (ROOT / "deployment.env.example").read_text()
+    assert "ARG DEBIAN_MIRROR=https://mirrors.aliyun.com" in dockerfile
+    assert "os.environ['DEBIAN_MIRROR']" in dockerfile
+    assert 'Acquire::http::Timeout=30' in dockerfile
+    assert 'Acquire::https::Timeout=30' in dockerfile
+    assert 'Acquire::Retries=2' in dockerfile
+    assert "DEBIAN_MIRROR: ${DEBIAN_MIRROR:-https://mirrors.aliyun.com}" in compose
+    assert "DEBIAN_MIRROR=https://mirrors.aliyun.com" in template
+
+
 def bootstrap():
     spec = importlib.util.spec_from_file_location("deployment_bootstrap", ROOT / "deploy/bootstrap.py")
     module = importlib.util.module_from_spec(spec)

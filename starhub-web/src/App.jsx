@@ -21,6 +21,8 @@ import CollaborationWorkspace from './pages/CollaborationWorkspace'
 import PersonalPreferences from './pages/PersonalPreferences'
 import DecisionPlatform from './pages/DecisionPlatform'
 import DataConnectorRegistry from './pages/DataConnectorRegistry'
+import SurveyManagement from './pages/SurveyManagement'
+import PublicSurvey from './pages/PublicSurvey'
 import { roleMeta, routeTitles, roleFromUser, canAccessRoute } from './roleConfig'
 
 const homeByRole = { B: BusinessWorkspace, Brand: BrandWorkspace, G: GovernmentWorkspace, C: AudienceWorkspace, Investor: InvestorWorkspace, Artist: ArtistWorkspace }
@@ -155,6 +157,7 @@ function LoginView({
 
 export default function App() {
   const location = useLocation()
+  const isPublicSurvey = /^\/q\/[^/]+\/?$/.test(location.pathname)
   const navigate = useNavigate()
   const [role, setRole] = useState(() => normalizeRole(localStorage.getItem('starhub-role') || 'C'))
   const [isLoggedIn, setIsLoggedIn] = useState(() => localStorage.getItem('starhub-login') === 'true')
@@ -246,10 +249,10 @@ export default function App() {
   }, [])
 
   useEffect(() => {
-    if (!isLoggedIn) {
+    if (!isLoggedIn && !isPublicSurvey) {
       loadCaptcha()
     }
-  }, [isLoggedIn])
+  }, [isLoggedIn, isPublicSurvey])
 
   const handleLogin = async (event) => {
     event.preventDefault()
@@ -324,6 +327,10 @@ export default function App() {
     } catch (error) {
       await handleLoginError(error)
     }
+  }
+
+  if (isPublicSurvey) {
+    return <Routes><Route path="/q/:token" element={<PublicSurvey />} /></Routes>
   }
 
   if (!isLoggedIn) {
@@ -425,6 +432,8 @@ export default function App() {
             <Route path="/calendar" element={guard(<DecisionPlatform role={activeRole} mode="calendar" />)} />
             <Route path="/admin/data" element={guard(<DataConnectorRegistry />)} />
             <Route path="/operations/projects" element={guard(<Home role="B" currentUser={currentUser} />)} />
+            <Route path="/operations/surveys" element={guard(<SurveyManagement />)} />
+            <Route path="/operations/surveys/:id" element={guard(<SurveyManagement />)} />
             <Route path="/operations/tasks" element={guard(<BusinessWorkspace mode="tasks" />)} />
             <Route path="/partnership/opportunities" element={guard(<BrandWorkspace mode="opportunities" />)} />
             <Route path="/partnership/evidence" element={guard(<BrandWorkspace mode="evidence" />)} />
@@ -432,6 +441,7 @@ export default function App() {
             <Route path="/city/review" element={guard(<GovernmentWorkspace mode="review" />)} />
             <Route path="/city/impact" element={guard(<GovernmentWorkspace mode="impact" />)} />
             <Route path="/audience/discover" element={guard(<AudienceWorkspace mode="discover" />)} />
+            <Route path="/audience/demand" element={guard(<AudienceWorkspace mode="demand" />)} />
             <Route path="/audience/reservations" element={guard(<AudienceWorkspace mode="reservations" />)} />
             <Route path="/investment/projects" element={activeRole === 'Investor' ? <InvestorWorkspace mode="projects" key={`${currentUser?.id}:${currentTenant?.id}`} /> : <Navigate replace to="/" />} />
             <Route path="/investment/safeguards" element={activeRole === 'Investor' ? <InvestorWorkspace mode="safeguards" key={`${currentUser?.id}:${currentTenant?.id}`} /> : <Navigate replace to="/" />} />

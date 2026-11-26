@@ -25,6 +25,8 @@ vi.mock('../api', () => ({
   getBrandWorkspace: vi.fn(async () => ({ data: { data: payload } })),
   getGovernmentWorkspace: vi.fn(async () => ({ data: { data: payload } })),
   getAudienceWorkspace: vi.fn(async () => ({ data: { data: payload } })),
+  getAudienceDemand: vi.fn(async () => ({ data: { data: { artists: [], cities: [], ranking: [], total_intents: 0, total_artists: 0 } } })),
+  submitAudienceDemand: vi.fn(),
   getInvestorWorkspace: vi.fn(async () => ({ data: { data: payload } })),
   getArtistWorkspace: vi.fn(async () => ({ data: { data: payload } })),
 }))

@@ -1,6 +1,7 @@
 ARG PYTHON_IMAGE=python:3.11-slim-bookworm
 FROM ${PYTHON_IMAGE}
 ARG PIP_INDEX_URL=https://pypi.tuna.tsinghua.edu.cn/simple
+ARG DEBIAN_MIRROR=https://mirrors.aliyun.com
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
@@ -12,8 +13,9 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 COPY requirements.txt ./
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends libgl1 libglib2.0-0 \
+RUN python -c "import os; from pathlib import Path; p=Path('/etc/apt/sources.list.d/debian.sources'); mirror=os.environ['DEBIAN_MIRROR'].rstrip('/'); p.write_text(p.read_text().replace('http://deb.debian.org', mirror).replace('http://security.debian.org', mirror))" \
+    && apt-get -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 -o Acquire::Retries=2 update \
+    && apt-get -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 -o Acquire::Retries=2 install -y --no-install-recommends libgl1 libglib2.0-0 \
     && rm -rf /var/lib/apt/lists/* \
     && pip install --no-cache-dir -r requirements.txt \
     && python -c "from pathlib import Path; import rapidocr_onnxruntime as r; p=Path(r.__file__).parent/'models'; assert (p/'ch_PP-OCRv4_det_infer.onnx').is_file(); assert (p/'ch_PP-OCRv4_rec_infer.onnx').is_file()" \

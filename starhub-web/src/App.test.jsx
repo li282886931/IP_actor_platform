@@ -13,6 +13,8 @@ vi.mock('./api', () => ({
   getBrandWorkspace: vi.fn().mockResolvedValue({ data: { data: { projects: [] } } }),
   getGovernmentWorkspace: vi.fn().mockResolvedValue({ data: { data: { projects: [], venues: [] } } }),
   getAudienceWorkspace: vi.fn().mockResolvedValue({ data: { data: { shows: [], reservations: [] } } }),
+  getAudienceDemand: vi.fn().mockResolvedValue({ data: { data: { artists: [], cities: [], ranking: [], total_intents: 0, total_artists: 0 } } }),
+  submitAudienceDemand: vi.fn(),
   listConnectorDefinitions: vi.fn().mockResolvedValue({
     data: {
       code: 0,
@@ -116,6 +118,7 @@ describe('App workbench shell', () => {
     ['Brand', 'Brand', '/partnership/evidence', '效果与证据'],
     ['G', 'G', '/city/review', '审批与安全'],
     ['C', 'C', '/audience/reservations', '我的预约'],
+    ['C', 'C', '/audience/demand', '地区呼声榜'],
   ])('routes %s to an independent business page', async (role, group, path, heading) => {
     localStorage.setItem('starhub-user', JSON.stringify({ id: 20, account: `${role}_account`, role, group_code: group }))
     window.history.replaceState({}, '', path)

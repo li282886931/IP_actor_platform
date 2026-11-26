@@ -27,3 +27,10 @@ it('only grants dedicated routes to the role that owns them', () => {
   expect(canAccessRoute('C', '/generate')).toBe(false)
   expect(canAccessRoute('Artist', '/artist')).toBe(false)
 })
+it('provides an audience-only regional demand navigation entry', () => {
+  expect(navigationByRole.C).toContainEqual({ to: '/audience/demand', label: '地区呼声榜', short: '呼声' })
+  expect(canAccessRoute('C', '/audience/demand')).toBe(true)
+  for (const role of ['Admin', 'B', 'Brand', 'G', 'Investor', 'Artist']) {
+    expect(canAccessRoute(role, '/audience/demand')).toBe(false)
+  }
+})

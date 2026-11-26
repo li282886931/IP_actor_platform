@@ -1,4 +1,9 @@
 import importlib
+from pathlib import Path
+import re
+
+from sqlalchemy.dialects import mysql
+from sqlalchemy.schema import CreateIndex, CreateTable
 
 import app.models  # noqa: F401
 import app.models as models
@@ -16,6 +21,23 @@ EXCLUDED_FRAMEWORK_PATHS = {
 }
 
 EXPECTED_ROUTE_SIGNATURES = {
+    ("GET", "/surveys"),
+    ("POST", "/surveys"),
+    ("GET", "/surveys/{survey_id}"),
+    ("PATCH", "/surveys/{survey_id}"),
+    ("POST", "/surveys/{survey_id}/publish"),
+    ("POST", "/surveys/{survey_id}/state"),
+    ("POST", "/surveys/{survey_id}/copy"),
+    ("GET", "/surveys/{survey_id}/submissions"),
+    ("GET", "/surveys/{survey_id}/stats"),
+    ("GET", "/surveys/{survey_id}/export"),
+    ("PATCH", "/surveys/{survey_id}/submissions/{submission_id}"),
+    ("GET", "/public/surveys/{token}"),
+    ("POST", "/public/surveys/{token}/identify"),
+    ("POST", "/public/surveys/{token}/phone-challenges"),
+    ("POST", "/public/surveys/{token}/verify-phone"),
+    ("POST", "/public/surveys/{token}/submissions"),
+    ("POST", "/public/surveys/{token}/submission-receipts"),
     ("GET", "/cities"),
     ("POST", "/cities"),
     ("GET", "/decision/workspace"),
@@ -35,6 +57,8 @@ EXPECTED_ROUTE_SIGNATURES = {
     ("POST", "/reports/{report_id}/calibrate"),
     ("GET", "/agent/sources"),
     ("GET", "/collaboration"),
+    ("GET", "/collaboration/audience-demand"),
+    ("POST", "/collaboration/audience-demand"),
     ("POST", "/collaboration/grants"),
     ("POST", "/collaboration/grants/{grant_id}/revoke"),
     ("POST", "/collaboration/items"),
@@ -160,9 +184,12 @@ EXPECTED_ROUTE_SIGNATURES = {
 }
 
 EXPECTED_TABLE_NAMES = {
+    "surveys", "survey_versions", "survey_participants",
+    "survey_submissions", "survey_answers", "survey_audits",
     "city_profiles", "decision_rule_versions", "decision_reports", "operating_records",
     "project_grants", "collaboration_items", "collaboration_history",
     "collaboration_receipts", "personal_records", "show_project_bindings",
+    "audience_demands",
     "connector_definitions",
     "agent_permissions",
     "ai_generations",
@@ -273,6 +300,27 @@ def test_route_contract_matches_pre_refactor_snapshot():
 
 def test_all_model_tables_are_registered():
     assert set(Base.metadata.tables) == EXPECTED_TABLE_NAMES
+
+
+def test_survey_mysql_schema_snapshot_matches_model_metadata():
+    schema = (Path(__file__).resolve().parents[1] / "app/database/schema.sql").read_text()
+    dialect = mysql.dialect()
+    for name in (
+        "surveys", "survey_versions", "survey_participants",
+        "survey_submissions", "survey_answers", "survey_audits",
+    ):
+        table = Base.metadata.tables[name]
+        statements = re.findall(rf"CREATE TABLE {name} \(.*?;", schema, flags=re.DOTALL)
+        assert len(statements) == 1, name
+        ddl = statements[0]
+        assert "ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;" in ddl
+        table_ddl = ddl.split(" ENGINE=InnoDB", 1)[0]
+        assert re.sub(r"\s+", " ", table_ddl).strip() == re.sub(
+            r"\s+", " ", str(CreateTable(table).compile(dialect=dialect)),
+        ).strip(), name
+        for index in table.indexes:
+            index_ddl = str(CreateIndex(index).compile(dialect=dialect))
+            assert index_ddl + ";" in schema, index.name
 
 
 def test_model_package_exports_registered_classes():
