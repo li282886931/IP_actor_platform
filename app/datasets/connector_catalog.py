@@ -55,16 +55,16 @@ BUILTIN_CONNECTORS = [
                 auth_type="bearer", adapter_key="custom_mcp", fields=_MCP_FIELDS),
     _definition("custom_skill", "自定义 Skill", "skill", "general", "runner_required",
                 auth_type="none", adapter_key="custom_skill"),
-    _definition("amap", "高德场馆", "api", "venue", "available", auth_type="api_key",
-                adapter_key="amap", capabilities=["search", "read"], fields=[{
-                    "name": "operation", "type": "select", "required": True,
-                    "options": ["venue_search"], "default": "venue_search",
-                }]),
-    _definition("douyin_bing_search", "抖音 Bing 搜索 MCP", "api", "artist", "available",
+    _definition("douyin_bing_search", "抖音 Bing 搜索", "api", "artist", "available",
                 auth_type="none", adapter_key="douyin_bing_search",
                 capabilities=["search"], fields=[{
                     "name": "operation", "type": "select", "required": True,
                     "options": ["bing_search"], "default": "bing_search",
+                }]),
+    _definition("amap", "高德场馆", "api", "venue", "available", auth_type="api_key",
+                adapter_key="amap", capabilities=["search", "read"], fields=[{
+                    "name": "operation", "type": "select", "required": True,
+                    "options": ["venue_search"], "default": "venue_search",
                 }]),
     _definition("baidu_maps", "百度地图", "api", "venue", "adapter_required"),
     _definition("tencent_lbs", "腾讯位置服务", "api", "venue", "adapter_required"),

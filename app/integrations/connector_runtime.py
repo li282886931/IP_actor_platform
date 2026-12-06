@@ -4,6 +4,7 @@ import requests
 from app.datasets.connector_catalog import BUILTIN_SKILL_KEYS
 from app.integrations import douyin_mcp, live_reads
 from app.integrations.connectors import resolve_connector_credential
+from app.integrations.qweather import daily_forecast_url
 
 
 SKILL_RUNNER_REGISTRY = {}
@@ -28,6 +29,8 @@ def _skill_runner_key(source, definition):
 
 
 def execution_block_reason(source, definition, parameters):
+    if source.connector_key == "douyin_bing_search":
+        return ""
     if source.status == "disabled":
         return "Data source is disabled"
     if source.status != "active":
@@ -35,9 +38,6 @@ def execution_block_reason(source, definition, parameters):
     if source.source_kind == "skill":
         if SKILL_RUNNER_REGISTRY.get(_skill_runner_key(source, definition)) is None:
             return "Skill runner is not registered"
-        return ""
-    if source.connector_key == "douyin_bing_search":
-        # 凭证取自应用级环境变量，不走数据源密钥校验
         return ""
     if source.connector_key not in {
         "agent_api", "custom_rest_api", "mcp_web", "custom_mcp",
@@ -120,12 +120,20 @@ def _amap_connection(source, definition, credential):
 
 
 def _qweather_connection(source, definition, credential):
-    return _vendor_get(
-        "https://devapi.qweather.com/v7/weather/3d",
-        credential,
-        {"location": "101010100"},
-        lambda payload: payload.get("code") == "200",
-    )
+    try:
+        url = daily_forecast_url()
+    except ValueError:
+        return _result(False, "host_missing", "和风天气 API Host 未配置或格式无效")
+    try:
+        payload, _ = live_reads.request_json(
+            "GET", url, headers={"X-QW-Api-Key": credential},
+            params={"location": "101010100"}, timeout=10,
+        )
+        if not isinstance(payload, dict) or payload.get("code") != "200":
+            return _result(False, "provider_rejected", "供应商拒绝连接测试")
+    except (requests.RequestException, ValueError, TypeError):
+        return _result(False, "connection_failed", "和风天气连接测试失败")
+    return _result(True, "connected", "连接测试通过", ["read"])
 
 
 def _readonly_api_connection(source, definition, credential):
@@ -213,15 +221,15 @@ def _readonly_mcp_connection(source, definition, credential):
 def _douyin_connection(source, definition, credential):
     try:
         douyin_mcp.connection_test()
-    except (requests.RequestException, ValueError, TypeError):
+    except (ValueError, TypeError, OSError, RuntimeError):
         return _result(False, "connection_failed", "连接测试失败")
     return _result(True, "connected", "连接测试通过", definition.capabilities)
 
 
 ADAPTER_REGISTRY = {
+    "douyin_bing_search": _douyin_connection,
     "amap": _amap_connection,
     "qweather": _qweather_connection,
-    "douyin_bing_search": _douyin_connection,
     "agent_api": _readonly_api_connection,
     "mcp_web": _readonly_mcp_connection,
     "organizer_files": _file_connection,
