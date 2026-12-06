@@ -2,6 +2,7 @@ from app.core.responses import json_ok
 from app.database import get_db
 from app.integrations import connectors as connector_integration
 from app.integrations import connector_runtime
+from app.integrations import douyin_mcp
 from app.models import AlertEvent
 from app.models import Assumption
 from app.models import DataAsset
@@ -435,7 +436,7 @@ def run_external_data_job(job_id: int, db: Session = Depends(get_db)):
             db.refresh(job)
             return json_ok(serialize_external_data_job(job))
         if (
-            source.connector_key not in {'amap', 'qweather'}
+            source.connector_key not in {'amap', 'qweather', 'douyin_bing_search'}
             and not is_runtime_connector
         ):
             job.status = 'blocked'
@@ -453,7 +454,11 @@ def run_external_data_job(job_id: int, db: Session = Depends(get_db)):
     job.started_at = datetime.now(timezone.utc)
     if source:
         try:
-            if source.connector_key in {'amap', 'qweather'}:
+            if source.connector_key == 'douyin_bing_search':
+                connector_payload = douyin_mcp.fetch_bing_search(
+                    job.parameters or {},
+                )
+            elif source.connector_key in {'amap', 'qweather'}:
                 credential = connector_integration.resolve_connector_credential(
                     source.connector_key,
                     source.credential_ref,

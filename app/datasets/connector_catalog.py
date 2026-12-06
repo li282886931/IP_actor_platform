@@ -60,6 +60,12 @@ BUILTIN_CONNECTORS = [
                     "name": "operation", "type": "select", "required": True,
                     "options": ["venue_search"], "default": "venue_search",
                 }]),
+    _definition("douyin_bing_search", "抖音 Bing 搜索 MCP", "api", "artist", "available",
+                auth_type="none", adapter_key="douyin_bing_search",
+                capabilities=["search"], fields=[{
+                    "name": "operation", "type": "select", "required": True,
+                    "options": ["bing_search"], "default": "bing_search",
+                }]),
     _definition("baidu_maps", "百度地图", "api", "venue", "adapter_required"),
     _definition("tencent_lbs", "腾讯位置服务", "api", "venue", "adapter_required"),
     _definition("venue_official_api", "场馆官方接口", "api", "venue", "contract_required"),

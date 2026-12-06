@@ -2,7 +2,7 @@
 import requests
 
 from app.datasets.connector_catalog import BUILTIN_SKILL_KEYS
-from app.integrations import live_reads
+from app.integrations import douyin_mcp, live_reads
 from app.integrations.connectors import resolve_connector_credential
 
 
@@ -35,6 +35,9 @@ def execution_block_reason(source, definition, parameters):
     if source.source_kind == "skill":
         if SKILL_RUNNER_REGISTRY.get(_skill_runner_key(source, definition)) is None:
             return "Skill runner is not registered"
+        return ""
+    if source.connector_key == "douyin_bing_search":
+        # 凭证取自应用级环境变量，不走数据源密钥校验
         return ""
     if source.connector_key not in {
         "agent_api", "custom_rest_api", "mcp_web", "custom_mcp",
@@ -207,9 +210,18 @@ def _readonly_mcp_connection(source, definition, credential):
     return _result(True, "connected", "连接测试通过", definition.capabilities)
 
 
+def _douyin_connection(source, definition, credential):
+    try:
+        douyin_mcp.connection_test()
+    except (requests.RequestException, ValueError, TypeError):
+        return _result(False, "connection_failed", "连接测试失败")
+    return _result(True, "connected", "连接测试通过", definition.capabilities)
+
+
 ADAPTER_REGISTRY = {
     "amap": _amap_connection,
     "qweather": _qweather_connection,
+    "douyin_bing_search": _douyin_connection,
     "agent_api": _readonly_api_connection,
     "mcp_web": _readonly_mcp_connection,
     "organizer_files": _file_connection,
