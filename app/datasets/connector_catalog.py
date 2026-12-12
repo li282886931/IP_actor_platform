@@ -61,6 +61,12 @@ BUILTIN_CONNECTORS = [
                     "name": "operation", "type": "select", "required": True,
                     "options": ["bing_search"], "default": "bing_search",
                 }]),
+    _definition("weibo_topic_search", "微博话题搜索", "api", "artist", "available",
+                auth_type="none", adapter_key="weibo_topic_search",
+                capabilities=["search"], fields=[{
+                    "name": "operation", "type": "select", "required": True,
+                    "options": ["topic_search"], "default": "topic_search",
+                }]),
     _definition("amap", "高德场馆", "api", "venue", "available", auth_type="api_key",
                 adapter_key="amap", capabilities=["search", "read"], fields=[{
                     "name": "operation", "type": "select", "required": True,

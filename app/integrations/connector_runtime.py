@@ -2,7 +2,7 @@
 import requests
 
 from app.datasets.connector_catalog import BUILTIN_SKILL_KEYS
-from app.integrations import douyin_mcp, live_reads
+from app.integrations import douyin_mcp, live_reads, weibo_api
 from app.integrations.connectors import resolve_connector_credential
 from app.integrations.qweather import daily_forecast_url
 
@@ -29,7 +29,7 @@ def _skill_runner_key(source, definition):
 
 
 def execution_block_reason(source, definition, parameters):
-    if source.connector_key == "douyin_bing_search":
+    if source.connector_key in {"douyin_bing_search", "weibo_topic_search"}:
         return ""
     if source.status == "disabled":
         return "Data source is disabled"
@@ -226,8 +226,19 @@ def _douyin_connection(source, definition, credential):
     return _result(True, "connected", "连接测试通过", definition.capabilities)
 
 
+def _weibo_connection(source, definition, credential):
+    try:
+        weibo_api.connection_test()
+    except ValueError as error:
+        return _result(False, "provider_rejected", str(error))
+    except (requests.RequestException, TypeError, OSError, RuntimeError):
+        return _result(False, "connection_failed", "微博连接测试失败")
+    return _result(True, "connected", "连接测试通过", definition.capabilities)
+
+
 ADAPTER_REGISTRY = {
     "douyin_bing_search": _douyin_connection,
+    "weibo_topic_search": _weibo_connection,
     "amap": _amap_connection,
     "qweather": _qweather_connection,
     "agent_api": _readonly_api_connection,

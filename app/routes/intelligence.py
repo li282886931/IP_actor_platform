@@ -3,6 +3,7 @@ from app.database import get_db
 from app.integrations import connectors as connector_integration
 from app.integrations import connector_runtime
 from app.integrations import douyin_mcp
+from app.integrations import weibo_api
 from app.models import AlertEvent
 from app.models import Assumption
 from app.models import DataAsset
@@ -436,7 +437,7 @@ def run_external_data_job(job_id: int, db: Session = Depends(get_db)):
             db.refresh(job)
             return json_ok(serialize_external_data_job(job))
         if (
-            source.connector_key not in {'amap', 'qweather', 'douyin_bing_search'}
+            source.connector_key not in {'amap', 'qweather', 'douyin_bing_search', 'weibo_topic_search'}
             and not is_runtime_connector
         ):
             job.status = 'blocked'
@@ -456,6 +457,10 @@ def run_external_data_job(job_id: int, db: Session = Depends(get_db)):
         try:
             if source.connector_key == 'douyin_bing_search':
                 connector_payload = douyin_mcp.fetch_bing_search(
+                    job.parameters or {},
+                )
+            elif source.connector_key == 'weibo_topic_search':
+                connector_payload = weibo_api.search_topics(
                     job.parameters or {},
                 )
             elif source.connector_key in {'amap', 'qweather'}:
