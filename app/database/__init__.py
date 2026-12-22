@@ -17,7 +17,7 @@ SQLALCHEMY_DATABASE_URL = resolve_database_url()
 def create_engine_kwargs(database_url: str):
     if database_url.startswith('sqlite'):
         return {"connect_args": {"check_same_thread": False}}
-    return {}
+    return {"pool_pre_ping": True, "pool_recycle": 300}
 
 
 engine = create_engine(SQLALCHEMY_DATABASE_URL, **create_engine_kwargs(SQLALCHEMY_DATABASE_URL))

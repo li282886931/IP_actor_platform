@@ -1,7 +1,7 @@
 from fastapi import APIRouter
 
 from . import ai, auth, collaboration, connectors, decisioning, evidence, finance, health, intelligence, miniapp, projects, reports, shows, users, workspaces
-from . import decision_platform, ai_images, surveys, survey_reporting
+from . import decision_platform, ai_images, surveys, survey_reporting, product_supplement
 from .ai import ai_generate, ai_generate_stream
 from .auth import issue_auth_captcha, web_login, wechat_login
 from .decisioning import (
@@ -67,14 +67,24 @@ from .intelligence import (
 )
 from .miniapp import get_miniapp_entity_detail, get_miniapp_screen, search_miniapp_entities
 from .projects import create_project, create_project_version, get_project, list_project_versions, list_projects
-from .reports import dashboard_analytics, download_report_file, generate_feasibility_report, share_report, ticketing_summary
+from .reports import (
+    dashboard_analytics,
+    download_report_file,
+    generate_feasibility_report,
+    generate_reference_decision_report,
+    share_report,
+    ticketing_summary,
+)
 from .shows import get_artist, get_show, list_artists, list_shows, order_show, recommend_shows
 from .users import create_user, delete_user, list_tenants, list_user_groups, list_users, switch_tenant, update_user
 
 router = APIRouter()
+from . import report_suites
+router.include_router(report_suites.router)
 for child_router in (
     surveys.router,
     survey_reporting.router,
+    product_supplement.router,
     decision_platform.router,
     connectors.router,
     collaboration.router,

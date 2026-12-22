@@ -43,6 +43,7 @@ from app.services import serialize_fact
 from app.services import serialize_oss_upload
 from app.services import serialize_project
 from app.services.auth import resolve_request_context
+from app.services.project_data import snapshot_access
 from datetime import datetime
 from datetime import timezone
 from fastapi import APIRouter
@@ -357,19 +358,36 @@ def complete_oss_upload(upload_id: int, payload: OSSUploadCompleteIn, db: Sessio
     })
 
 @router.get('/evidences')
-def list_evidences(project_id: Optional[int] = None, fact_id: Optional[int] = None, db: Session = Depends(get_db)):
-    tenant_id = get_default_tenant_id(db)
-    query = db.query(Evidence).join(Project, Evidence.project_id == Project.id).filter(Project.tenant_id == tenant_id)
+def list_evidences(project_id: Optional[int] = None, fact_id: Optional[int] = None, db: Session = Depends(get_db),
+                   authorization: str = Header(default=''), x_tenant_id: str = Header(default='')):
+    context = resolve_request_context(db, authorization=authorization, tenant_header=x_tenant_id or None) if authorization else None
+    tenant_id = context.tenant.id if context else get_default_tenant_id(db)
+    query = db.query(Evidence).join(Project, Evidence.project_id == Project.id).filter(
+        Project.tenant_id == tenant_id, Evidence.evidence_type != 'report_suite')
     if project_id:
         query = query.filter(Evidence.project_id == project_id)
     if fact_id:
         query = query.filter(Evidence.fact_id == fact_id)
     evidences = query.order_by(Evidence.id.desc()).all()
-    return json_ok([serialize_evidence(evidence) for evidence in evidences])
+    visible = []
+    from app.services.collaboration import project_access
+    for evidence in evidences:
+        if (evidence.meta or {}).get('connected_data'):
+            if not context:
+                continue
+            try:
+                project_access(db, context, evidence.project_id, duty='finance')
+                snapshot_access(db, context, evidence.meta['connected_data'])
+            except HTTPException:
+                continue
+        visible.append(serialize_evidence(evidence))
+    return json_ok(visible)
 
 @router.post('/evidences/{evidence_id}/parse-jobs')
-def create_document_parse_job(evidence_id: int, payload: DocumentParseJobIn, db: Session = Depends(get_db)):
-    tenant, user = get_or_create_default_context(db)
+def create_document_parse_job(evidence_id: int, payload: DocumentParseJobIn, db: Session = Depends(get_db),
+                              authorization: str = Header(default=''), x_tenant_id: str = Header(default='')):
+    context = resolve_request_context(db, authorization=authorization, tenant_header=x_tenant_id or None) if authorization else None
+    tenant, user = (context.tenant, context.user) if context else get_or_create_default_context(db)
     evidence = db.query(Evidence).join(Project, Evidence.project_id == Project.id).filter(
         Evidence.id == evidence_id,
         Project.tenant_id == tenant.id,
@@ -377,6 +395,12 @@ def create_document_parse_job(evidence_id: int, payload: DocumentParseJobIn, db:
     if not evidence:
         raise HTTPException(status_code=404, detail='Evidence not found')
     file_kind = infer_file_kind(evidence.name or evidence.file_url)
+    if (evidence.meta or {}).get('connected_data'):
+        if not context:
+            raise HTTPException(401, '请重新登录')
+        from app.services.collaboration import project_access
+        project_access(db, context, evidence.project_id, duty='finance')
+        snapshot_access(db, context, evidence.meta['connected_data'])
     parse_scope = payload.parse_scope or ('batch_projects' if file_kind == 'spreadsheet' else 'single_project')
     if parse_scope not in {'single_project', 'batch_projects'}:
         raise HTTPException(status_code=400, detail='Invalid parse scope')
@@ -504,6 +528,10 @@ def get_evidence_download_url(
     if not evidence:
         raise HTTPException(status_code=404, detail='Evidence not found')
     meta = evidence.meta or {}
+    if meta.get('connected_data'):
+        from app.services.collaboration import project_access
+        project_access(db, context, evidence.project_id, duty='finance')
+        snapshot_access(db, context, meta['connected_data'])
     provider = meta.get('provider')
     bucket = meta.get('bucket')
     object_key = meta.get('object_key')

@@ -28,12 +28,13 @@ export default function LiveAnalysis({ projectId, onEvidenceChanged }) {
   const [selected, setSelected] = useState([])
   const [urls, setUrls] = useState({})
   const [question, setQuestion] = useState('')
-  const [useAI, setUseAI] = useState(false)
+  const [useAI, setUseAI] = useState(true)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [result, setResult] = useState(null)
   const [attempt, setAttempt] = useState(0)
   const alive = useRef(true)
+  const localActivity = result?.local_public_activity
 
   useEffect(() => {
     alive.current = true
@@ -80,7 +81,7 @@ export default function LiveAnalysis({ projectId, onEvidenceChanged }) {
       <fieldset disabled={busy} className="live-analysis-fields">
         <legend>实时数据来源</legend>
         {sourceStatus === 'loading' && <p className="role-muted">正在加载可用来源…</p>}
-        {sourceStatus === 'error' && <p className="role-muted">来源暂不可用，请检查项目授权。<button type="button" className="button button-secondary" onClick={() => setAttempt(n => n + 1)}>重试加载</button></p>}
+        {sourceStatus === 'error' && <p className="role-muted">来源列表加载失败，请重试。<button type="button" className="button button-secondary" onClick={() => setAttempt(n => n + 1)}>重试加载</button></p>}
         {sourceStatus === 'success' && sources.length === 0 && <p className="role-muted">当前项目暂无已授权网页或 API 来源，可先使用项目资料研判。</p>}
         {sources.map(source => <div className="live-source" key={source.id}>
           <label className="live-source-choice"><input type="checkbox" checked={selected.includes(source.id)}
@@ -103,7 +104,35 @@ export default function LiveAnalysis({ projectId, onEvidenceChanged }) {
     {busy && <p role="status" className="role-muted">正在读取选定来源，请稍候；AI 综合研判可能需要较长时间。</p>}
     {error && <div role="alert" className="inline-message error">{error}</div>}
     {result && <div className="live-analysis-result" aria-live="polite">
+      <p className="role-muted">{result.answer_mode === 'ai' ? '大模型综合研判' : '规则研判'}</p>
       {result.warning && <p className="role-disclosure">{result.warning}</p>}
+      {localActivity && <section aria-label="当地政务活动与公共管理措施">
+        <h4>{localActivity.title}</h4>
+        {localActivity.scope && <p>
+          {[localActivity.scope.city, localActivity.scope.venue, localActivity.scope.performance].filter(Boolean).join(' · ')}
+        </p>}
+        <p>{localActivity.message}</p>
+        <p>{localActivity.review}{localActivity.checked_on && ` 检索日期：${localActivity.checked_on}`}</p>
+        {localActivity.references?.length > 0 && <ul>{localActivity.references.map(item => {
+          const url = publicLink(item.source_url)
+          return <li key={item.source_url}>
+            {url ? <a href={url} target="_blank" rel="noreferrer">{item.title || '查看原始公告'}</a> : item.title}
+            {' · 待核验'}{item.published_at && ` · 发布：${item.published_at}`}
+          </li>
+        })}</ul>}
+      </section>}
+      {result.connected_data && <section aria-label="已接入数据使用情况">
+        <h4>已接入数据使用情况</h4>
+        <p>{result.connected_data.source_count} 个来源 · {result.connected_data.record_count} 条适用记录 · {result.connected_data.pending_count} 条待核验</p>
+        {(result.connected_data.sources || []).map(source => <p key={source.source_id}>
+          <strong>{source.source_name}</strong>：{source.record_count} 条，待核验 {source.pending_count} 条
+          {source.omitted_excerpt_count > 0 && <small>（另有 {source.omitted_excerpt_count} 条已参与汇总，摘要未展开）</small>}
+        </p>)}
+        {result.connected_data.excluded_sources?.length > 0 && <details>
+          <summary>未参与的来源及原因</summary>
+          {result.connected_data.excluded_sources.map(source => <p key={source.source_id}>{source.source_name}：{source.reason}</p>)}
+        </details>}
+      </section>}
       <div className="agent-answer"><ReactMarkdown>{result.answer || ''}</ReactMarkdown></div>
       {(result.readings || []).map((reading, index) => <div className="live-reading" key={`${reading.source_id}:${index}`}>
         <strong>[{index + 1}] {reading.source_name}</strong>

@@ -34,6 +34,7 @@ class ShowOut(BaseModel):
 
 class AIGenerateIn(BaseModel):
     type: str
+    project_id: Optional[int] = Field(default=None, gt=0)
     show_name: Optional[str] = ''
     artist: Optional[str] = ''
     city: Optional[str] = ''

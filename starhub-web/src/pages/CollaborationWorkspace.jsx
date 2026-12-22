@@ -4,12 +4,13 @@ import { getCollaborationHistory } from '../collaborationApi'
 import { actionText, ended, focusScore, formValues, kinds, PayloadFields, payloadFor, roleKinds, statusText, StructuredValues, targets, titles, useCollaboration } from './collaborationSupport'
 import { roleMeta } from '../roleConfig'
 import { money } from './workspaceSupport'
+import { loadErrorMessage } from '../utils/loadErrorMessage'
 
 function History({ path }) {
   const [rows, setRows] = useState(null), [error, setError] = useState('')
   async function load() {
     try { setRows((await getCollaborationHistory(path)).data.data); setError('') }
-    catch { setError('历史加载失败，请重试') }
+    catch (error) { setError(loadErrorMessage(error, '操作历史')) }
   }
   return <details className="collab-history" onToggle={e => { if (e.currentTarget.open && rows === null) load() }}>
     <summary>操作历史与修改对照</summary>

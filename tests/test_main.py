@@ -1,3 +1,4 @@
+import io
 import os
 import re
 import zipfile
@@ -135,7 +136,10 @@ def test_database_engine_options_match_database_driver():
     assert app_module.create_engine_kwargs("sqlite://") == {
         "connect_args": {"check_same_thread": False},
     }
-    assert app_module.create_engine_kwargs("mysql+pymysql://root:pw@127.0.0.1:3306/ip_actor_platform") == {}
+    assert app_module.create_engine_kwargs("mysql+pymysql://root:pw@127.0.0.1:3306/ip_actor_platform") == {
+        "pool_pre_ping": True,
+        "pool_recycle": 300,
+    }
 
 
 def test_database_url_uses_config_when_env_is_missing(monkeypatch):
@@ -481,6 +485,10 @@ def test_feasibility_report_uploads_generated_docx_to_aliyun_oss(monkeypatch):
             content = data.read() if hasattr(data, "read") else data
             calls.append(("put_object", object_key, content[:2], headers))
 
+        def sign_url(self, method, object_key, expires):
+            calls.append(("sign_url", method, object_key, expires))
+            return f"https://cdn.example.com/{object_key}?signature=temporary"
+
     monkeypatch.setattr(storage_integration, "create_aliyun_oss_bucket", lambda: FakeAliyunBucket())
 
     try:
@@ -498,12 +506,16 @@ def test_feasibility_report_uploads_generated_docx_to_aliyun_oss(monkeypatch):
         assert response.status_code == 200
         report = response.json()["data"]
         assert report["file_url"].startswith("https://cdn.example.com/projects/")
-        assert report["download_url"] == report["file_url"]
+        assert report["download_url"].startswith("/reports/files/")
         assert report["evidence"]["metadata"]["provider"] == "aliyun-oss"
         assert calls[0][0] == "put_object"
         assert calls[0][1].endswith(f"/project-{project['id']}-feasibility-report.docx")
         assert calls[0][2] == b"PK"
         assert calls[0][3]["Content-Type"] == "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+        download = client.get(report["download_url"], follow_redirects=False)
+        assert download.status_code == 307
+        assert download.headers["location"].startswith("https://cdn.example.com/projects/")
+        assert calls[-1][0] == "sign_url"
     finally:
         app_module.app.dependency_overrides.clear()
 
@@ -562,7 +574,7 @@ def test_feasibility_report_uploads_generated_docx_to_minio(monkeypatch):
         assert report_response.status_code == 200
         report = report_response.json()["data"]
         assert report["file_url"].startswith("minio://ip-actor-test/")
-        assert report["download_url"] == report["file_url"]
+        assert report["download_url"].startswith("/reports/files/")
         assert report["evidence"]["metadata"]["provider"] == "minio"
         assert calls[0] == ("bucket_exists", "ip-actor-test")
         assert calls[1][0] == "put_object"
@@ -892,6 +904,7 @@ def test_amap_connector_normalizes_venue_poi_response_without_exposing_credentia
 
 
 def test_qweather_connector_normalizes_daily_forecast_response_without_exposing_credentials(monkeypatch):
+    monkeypatch.setenv("QWEATHER_API_HOST", "testaccount.yun.qweatherapi.com")
     client, _ = make_test_client(monkeypatch)
     calls = []
 
@@ -975,8 +988,10 @@ def test_qweather_connector_normalizes_daily_forecast_response_without_exposing_
         app_module.app.dependency_overrides.clear()
 
     assert calls == [{
-        "url": "https://devapi.qweather.com/v7/weather/3d",
-        "params": {"key": "qweather-secret", "location": "101210101"},
+        "url": "https://testaccount.yun.qweatherapi.com/v7/weather/3d",
+        "params": {"location": "101210101"},
+        "headers": {"X-QW-Api-Key": "qweather-secret"},
+        "allow_redirects": False,
         "timeout": 10,
     }]
 
@@ -2128,6 +2143,29 @@ def test_root_login_and_user_management(monkeypatch):
         assert users_response.status_code == 200
         assert {user["account"] for user in users_response.json()["data"]} >= {"root", "brand-user"}
 
+        all_users = "/users?include_inactive=true"
+        assert client.get(all_users).status_code == 401
+        assert client.get(all_users, headers={"Authorization": "Bearer " + new_password_login.json()["data"]["token"]}).status_code == 403
+        admin = {"Authorization": "Bearer " + login_data["token"]}
+        ordinary = {"Authorization": "Bearer " + new_password_login.json()["data"]["token"]}
+        path = f"/users/{created_user['id']}"
+        disable = {"status": "disabled"}
+        assert client.patch(path, json=disable).status_code == 401
+        assert client.patch(path, json=disable, headers=ordinary).status_code == 403
+        assert client.patch(f"/users/{login_data['user']['id']}", json=disable, headers=admin).status_code == 400
+        assert client.patch(path, json={"status": "typo"}, headers=admin).status_code == 422
+        assert client.patch(path, json=disable, headers=admin).json()["data"]["status"] == "disabled"
+        assert login_with_captcha(client, monkeypatch, "brand-user", "newpass123").status_code == 401
+        result = client.get(all_users, headers=admin)
+        assert result.status_code == 200
+        accounts = {row["account"] for row in result.json()["data"]}
+        assert "root" in accounts
+        assert accounts.isdisjoint({"b_user", "artist_user", "investor_user", "c_user", "brand_user", "g_user"})
+        assert any(row["id"] == created_user["id"] and row["status"] == "disabled" for row in result.json()["data"])
+        assert all(row["id"] != created_user["id"] for row in client.get("/users").json()["data"])
+        assert client.patch(path, json={"status": "active"}, headers=admin).json()["data"]["status"] == "active"
+        assert login_with_captcha(client, monkeypatch, "brand-user", "newpass123").status_code == 200
+
         delete_response = client.delete(f"/users/{created_user['id']}")
         assert delete_response.status_code == 200
         assert delete_response.json()["data"]["deleted"] is True
@@ -2573,6 +2611,107 @@ def test_project_feasibility_report_requires_complete_finance_inputs(monkeypatch
         assert report_response.status_code == 400
         assert report_response.json()["detail"]["status"] == "pending_input"
         assert "artist_fee" in report_response.json()["detail"]["missing_fields"]
+    finally:
+        app_module.app.dependency_overrides.clear()
+
+
+def test_reference_decision_report_generates_docx_from_reference_evidence_once(monkeypatch):
+    client, session_factory = make_test_client(monkeypatch)
+
+    try:
+        project = client.post("/projects", json={
+            "name": "昆明站决策参考项目",
+            "city": "昆明",
+        }).json()["data"]
+        first_reference = client.post("/evidences/upload", json={
+            "project_id": project["id"],
+            "name": "艺人组盘方法论.pdf",
+            "file_url": "https://example.com/methodology.pdf",
+            "evidence_type": "report_reference",
+            "source": "user-provided-report-reference",
+            "metadata": {
+                "report_reference": True,
+                "reference_role": "methodology_reference",
+                "sha256": "methodology-hash",
+                "page_count": 10,
+            },
+        })
+        final_reference = client.post("/evidences/upload", json={
+            "project_id": project["id"],
+            "name": "阵容终选结论报告.pdf",
+            "file_url": "https://example.com/final-lineup.pdf",
+            "evidence_type": "report_reference",
+            "source": "user-provided-report-reference",
+            "metadata": {
+                "report_reference": True,
+                "reference_role": "final_lineup_reference",
+                "sha256": "final-lineup-hash",
+                "page_count": 9,
+            },
+        })
+        assert first_reference.status_code == final_reference.status_code == 200
+        client.post("/facts", json={
+            "project_id": project["id"],
+            "title": "终选方案存在版本差异（待核验）",
+            "content": "候选评估与终选结论需由负责人确认最终有效版本。",
+            "source": "用户提供报告",
+        })
+        client.post("/risks", json={
+            "project_id": project["id"],
+            "title": "报价与档期未书面确认",
+            "level": "high",
+            "mitigation": "取得经纪方书面报价和档期确认后再更新财务参数。",
+        })
+
+        response = client.post(f"/projects/{project['id']}/reference-decision-report")
+        assert response.status_code == 200
+        report = response.json()["data"]
+        assert report["project_id"] == project["id"]
+        assert report["reused"] is False
+        assert report["evidence"]["evidence_type"] == "reference_decision_report"
+        assert report["evidence"]["metadata"]["reference_evidence_ids"] == [
+            first_reference.json()["data"]["id"],
+            final_reference.json()["data"]["id"],
+        ]
+        assert report["download_url"].startswith("/reports/files/")
+
+        downloaded = client.get(report["download_url"])
+        assert downloaded.status_code == 200
+        with zipfile.ZipFile(io.BytesIO(downloaded.content)) as archive:
+            body = archive.read("word/document.xml").decode("utf-8")
+        assert "决策参考报告" in body
+        assert "仅作待核验决策材料" in body
+        assert "报价与档期未书面确认" in body
+
+        repeated = client.post(f"/projects/{project['id']}/reference-decision-report")
+        assert repeated.status_code == 200
+        assert repeated.json()["data"]["reused"] is True
+        assert repeated.json()["data"]["evidence"]["id"] == report["evidence"]["id"]
+    finally:
+        app_module.app.dependency_overrides.clear()
+
+    db = session_factory()
+    try:
+        reports = db.query(app_module.Evidence).filter(
+            app_module.Evidence.project_id == project["id"],
+            app_module.Evidence.evidence_type == "reference_decision_report",
+        ).all()
+        assert len(reports) == 1
+        assert Path(reports[0].meta["local_path"]).exists()
+    finally:
+        db.close()
+
+
+def test_reference_decision_report_requires_report_reference_evidence(monkeypatch):
+    client, _ = make_test_client(monkeypatch)
+    try:
+        project = client.post("/projects", json={
+            "name": "无参考材料项目",
+            "city": "昆明",
+        }).json()["data"]
+        response = client.post(f"/projects/{project['id']}/reference-decision-report")
+        assert response.status_code == 400
+        assert response.json()["detail"] == "Report reference evidence is required"
     finally:
         app_module.app.dependency_overrides.clear()
 

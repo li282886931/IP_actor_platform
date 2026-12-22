@@ -18,6 +18,7 @@ import CardMenu from '../components/CardMenu'
 import { ProgressRing, SegmentedBar } from '../components/Charts'
 import { SchedulePanel, TeamActivityPanel } from '../components/SchedulePanel'
 import { MetricIcon } from '../components/icons'
+import { loadErrorMessage } from '../utils/loadErrorMessage'
 
 function MetricGrid({ metrics }) {
   return (
@@ -46,6 +47,8 @@ function BusinessWorkbench() {
   const [financeInputs, setFinanceInputs] = useState({})
   const [decisionResults, setDecisionResults] = useState({})
   const [status, setStatus] = useState('loading')
+  const [readAttempt, setReadAttempt] = useState(0)
+  const [readError, setReadError] = useState('')
   const [submitStatus, setSubmitStatus] = useState('idle')
   const [projectActionStatus, setProjectActionStatus] = useState({})
   const [message, setMessage] = useState('')
@@ -53,6 +56,9 @@ function BusinessWorkbench() {
   const [completingTaskId, setCompletingTaskId] = useState(null)
   const [quickTaskResult, setQuickTaskResult] = useState('')
   const createNameInputRef = useRef(null)
+  const dialogRef = useRef(null)
+  const [createOpen, setCreateOpen] = useState(false)
+  const [createError, setCreateError] = useState('')
   const [form, setForm] = useState({
     name: '',
     artist_name: '',
@@ -63,6 +69,7 @@ function BusinessWorkbench() {
   useEffect(() => {
     let active = true
     setStatus('loading')
+    setReadError('')
 
     Promise.all([
       listProjects(),
@@ -78,30 +85,40 @@ function BusinessWorkbench() {
         setTicketing(ticketingResponse.data.data || null)
         setStatus('success')
       })
-      .catch(() => {
-        if (active) setStatus('error')
+      .catch((error) => {
+        if (active) { setStatus('error'); setReadError(loadErrorMessage(error, '项目列表')) }
       })
 
     return () => {
       active = false
     }
-  }, [])
+  }, [readAttempt])
 
   useEffect(() => {
-    const focusCreateForm = () => {
-      createNameInputRef.current?.focus()
-      createNameInputRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'center' })
-    }
-    window.addEventListener('starhub:focus-project-create', focusCreateForm)
-    return () => window.removeEventListener('starhub:focus-project-create', focusCreateForm)
+    const open = () => setCreateOpen(true)
+    window.addEventListener('starhub:focus-project-create', open)
+    return () => window.removeEventListener('starhub:focus-project-create', open)
   }, [])
 
   useEffect(() => {
     if (location.state?.focusProjectCreate) {
-      createNameInputRef.current?.focus()
-      createNameInputRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'center' })
+      setCreateOpen(true)
     }
   }, [location.key, location.state])
+
+  useEffect(() => {
+    if (!createOpen) return
+    const dialog = dialogRef.current
+    dialog.showModal()
+    createNameInputRef.current?.focus()
+    return () => { if (dialog.open) dialog.close() }
+  }, [createOpen])
+
+  const closeCreate = () => {
+    dialogRef.current?.close()
+    setCreateOpen(false)
+    setCreateError('')
+  }
 
   const handleFieldChange = (field, value) => {
     setForm((current) => ({ ...current, [field]: value }))
@@ -109,13 +126,15 @@ function BusinessWorkbench() {
 
   const handleCreateProject = async (event) => {
     event.preventDefault()
+    if (submitStatus === 'loading') return
     if (!form.name.trim()) {
-      setMessageTone('error')
-      setMessage('请填写项目名称')
+      setCreateError('请填写项目名称')
+      createNameInputRef.current?.focus()
       return
     }
 
     setSubmitStatus('loading')
+    setCreateError('')
     setMessageTone('success')
     setMessage('')
     try {
@@ -129,12 +148,12 @@ function BusinessWorkbench() {
       setProjects((current) => [response.data.data, ...current])
       setForm({ name: '', artist_name: '', city: '', venue: '' })
       setSubmitStatus('success')
+      closeCreate()
       setMessageTone('success')
       setMessage('项目已创建，可继续补充财务测算参数。')
     } catch {
       setSubmitStatus('error')
-      setMessageTone('error')
-      setMessage('项目创建失败，请稍后重试。')
+      setCreateError('项目创建失败，请稍后重试。')
     }
   }
 
@@ -290,10 +309,6 @@ function BusinessWorkbench() {
     }
   }
 
-  const focusCreateForm = () => {
-    createNameInputRef.current?.focus()
-    createNameInputRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'center' })
-  }
 
   const handleQuickCompleteTask = async (task) => {
     const result = quickTaskResult.trim()
@@ -379,7 +394,7 @@ function BusinessWorkbench() {
           <p>基于项目资料生成宣发文案与投放内容，流式输出可核验。</p>
           <span className="module-link">进入模块 →</span>
         </Link>
-        <button type="button" className="module-card module-card-button" onClick={focusCreateForm}>
+        <button type="button" className="module-card module-card-button" aria-haspopup="dialog" onClick={() => setCreateOpen(true)}>
           <span className="module-index">03</span>
           <h3>创建项目</h3>
           <p>录入项目名称、艺人、城市与场馆，开始第一轮财务测算。</p>
@@ -464,8 +479,8 @@ function BusinessWorkbench() {
           {status === 'loading' && <div className="state-panel">正在加载项目数据...</div>}
           {status === 'error' && (
             <div className="state-panel error">
-              <strong>项目数据暂时不可用</strong>
-              <span>请确认后端服务已启动并连接到 MySQL。</span>
+              <strong>{readError}</strong>
+              <button type="button" className="button button-secondary" onClick={() => setReadAttempt(value => value + 1)}>重试加载项目</button>
             </div>
           )}
           {status === 'success' && projects.length === 0 && <div className="state-panel">暂无项目，先创建一个项目。</div>}
@@ -774,13 +789,9 @@ function BusinessWorkbench() {
         </article>
       </section>
 
-      <section className="panel">
-        <div className="panel-heading">
-          <div>
-            <span className="eyebrow">CREATE PROJECT</span>
-            <h3>创建项目</h3>
-          </div>
-        </div>
+      {createOpen && <dialog className="project-create-dialog" ref={dialogRef} aria-labelledby="create-project-title"
+        onCancel={event => { event.preventDefault(); if (submitStatus !== 'loading') closeCreate() }}>
+        <h3 id="create-project-title">新建项目</h3>
         <form className="project-create-form" onSubmit={handleCreateProject}>
           <div className="form-grid">
             <label className="field">
@@ -800,12 +811,16 @@ function BusinessWorkbench() {
               <input value={form.venue} onChange={(event) => handleFieldChange('venue', event.target.value)} />
             </label>
           </div>
+          {createError && <p className="inline-message error" role="alert">{createError}</p>}
+          <div className="project-dialog-actions">
+          <button className="button button-secondary" type="button" disabled={submitStatus === 'loading'} onClick={closeCreate}>取消</button>
           <button className="button button-primary" disabled={submitStatus === 'loading'} type="submit">
             {submitStatus === 'loading' ? '创建中...' : '创建项目'}
           </button>
+          </div>
         </form>
-        {message && <div className={`inline-message ${messageTone}`}>{message}</div>}
-      </section>
+      </dialog>}
+      {message && <div role="status" className={`inline-message ${messageTone}`}>{message}</div>}
 
     </div>
   )

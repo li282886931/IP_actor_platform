@@ -205,7 +205,7 @@ def test_catalog_requires_login_and_lists_complete_catalog(registry_api):
     response = client.get("/connector-definitions", headers=root_headers)
     assert response.status_code == 200
     rows = response.json()["data"]
-    assert len(rows) == 61
+    assert len(rows) == 65
     assert next(row for row in rows if row["key"] == "amap")["registration"] is None
 
 

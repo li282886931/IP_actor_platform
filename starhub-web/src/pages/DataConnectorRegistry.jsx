@@ -326,15 +326,20 @@ export default function DataConnectorRegistry() {
   const [drawer, setDrawer] = useState(null)
   const [busy, setBusy] = useState('')
   const [message, setMessage] = useState('')
+  const [loadError, setLoadError] = useState('')
 
   const loadDefinitions = useCallback(async () => {
     setStatus('loading')
     setMessage('')
+    setLoadError('')
     try {
       const response = await listConnectorDefinitions()
       setDefinitions(Array.isArray(response.data?.data) ? response.data.data : [])
       setStatus('success')
-    } catch {
+    } catch (error) {
+      setLoadError(error?.response?.status === 401 ? '登录已失效，请重新登录。'
+        : error?.response?.status === 403 ? '缺少数据接入管理权限，请联系管理员。'
+          : '连接器目录加载失败，请重试。')
       setStatus('error')
     }
   }, [])
@@ -453,8 +458,8 @@ export default function DataConnectorRegistry() {
       {message && <div className="inline-message error">{message}</div>}
       {status === 'loading' && <div className="state-panel">正在加载连接器目录...</div>}
       {status === 'error' && (
-        <div className="state-panel error connector-load-error">
-          <span>连接器目录加载失败，请重试。</span>
+        <div className="state-panel error connector-load-error" role="alert">
+          <span>{loadError}</span>
           <button className="button button-secondary" type="button" onClick={loadDefinitions}>重新加载</button>
         </div>
       )}

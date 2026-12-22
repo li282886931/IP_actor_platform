@@ -1,10 +1,8 @@
-import axios from 'axios'
+import { createApiClient, getAuthHeaders, handleApiFailure, LONG_REQUEST_TIMEOUT } from './httpClient'
 
 // macOS 上 localhost 会优先解析到 IPv6 ::1，而本地 uvicorn 默认只绑定 IPv4，
 // 会导致验证码等接口随机连接失败；统一用 127.0.0.1，并允许部署时通过环境变量覆盖。
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000'
-
-const API = axios.create({ baseURL: API_BASE_URL })
+const API = createApiClient()
 
 const stripThinkContent = (value = '') => value
   .replace(/<think\b[^>]*>[\s\S]*?<\/think>/gi, '')
@@ -20,17 +18,14 @@ const parseSsePayload = (raw) => {
 }
 
 export const searchArtist = (q) => API.get(`/artists?q=${encodeURIComponent(q)}`)
-const generationHeaders = () => {
-  const token = localStorage.getItem('starhub-token')
-  let tenant
-  try { tenant = JSON.parse(localStorage.getItem('starhub-tenant') || 'null') } catch { tenant = null }
-  return {
-    ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    ...(tenant?.id ? { 'X-Tenant-Id': String(tenant.id) } : {}),
-  }
-}
+const generationHeaders = getAuthHeaders
 
 export const generateAI = (data) => API.post('/ai/generate', data, { headers: generationHeaders() })
+export const downloadReportFile = (id) => API.get(`/reports/files/${id}`, { responseType: 'blob' })
+export const listReportSuites = (id) => API.get(`/projects/${id}/report-suites`, { headers: getAuthHeaders() })
+export const analyzeReportSuite = (id) => API.post(`/projects/${id}/report-suites/analyze`, { purpose: '项目综合分析与五份报告', use_ai: true }, { headers: getAuthHeaders(), timeout: LONG_REQUEST_TIMEOUT })
+export const retryReportSuite = (id, suite) => API.post(`/projects/${id}/report-suites/${suite}/retry`, {}, { headers: getAuthHeaders(), timeout: LONG_REQUEST_TIMEOUT })
+export const downloadReportSuite = (id, suite, file, preview = false) => API.get(`/projects/${id}/report-suites/${suite}/download`, { params: { ...(file ? { file } : {}), preview }, headers: getAuthHeaders(), responseType: 'blob', timeout: LONG_REQUEST_TIMEOUT })
 export const generateAIImage = (data) => API.post('/ai/generate/image', data, { headers: generationHeaders(), timeout: 300000 })
 export const getAIImage = (id) => API.get(`/ai/images/${id}`, { headers: generationHeaders() })
 export const getInvestorWorkspace = () => API.get('/workspaces/investor', { headers: generationHeaders() })
@@ -43,12 +38,22 @@ export const getAudienceWorkspace = () => API.get('/workspaces/audience', { head
 export const getAudienceDemand = (params) => API.get('/collaboration/audience-demand', { params, headers: generationHeaders() })
 export const submitAudienceDemand = (data) => API.post('/collaboration/audience-demand', data, { headers: generationHeaders() })
 export const generateAIStream = async (data, handlers = {}) => {
+  const headers = generationHeaders()
+  const scope = { token: headers.Authorization?.slice(7) || null, tenantId: headers['X-Tenant-Id'] || null, path: '/ai/generate/stream' }
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), LONG_REQUEST_TIMEOUT)
+  try {
   const response = await fetch(`${API.defaults.baseURL}/ai/generate/stream`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...generationHeaders() },
+    headers: { 'Content-Type': 'application/json', ...headers },
     body: JSON.stringify(data),
+    signal: controller.signal,
   })
-  if (!response.ok) throw new Error(`HTTP_${response.status}`)
+  if (!response.ok) {
+    let body
+    try { body = await response.json() } catch { body = {} }
+    throw handleApiFailure(Object.assign(new Error(), { response: { status: response.status, data: body } }), scope)
+  }
   if (!response.body) throw new Error('STREAM_UNAVAILABLE')
 
   const reader = response.body.getReader()
@@ -79,6 +84,9 @@ export const generateAIStream = async (data, handlers = {}) => {
   }
 
   return finalResult
+  } catch (error) {
+    throw handleApiFailure(error, scope)
+  } finally { clearTimeout(timer) }
 }
 export const listShows = (city) => API.get(`/shows?city=${encodeURIComponent(city || '')}`)
 export const getShowRecommendations = (phone) => API.get(`/shows/recommendations?phone=${encodeURIComponent(phone || '')}`)
@@ -88,7 +96,7 @@ export const getDashboardAnalytics = () => API.get('/analytics/dashboard')
 export const getTicketingSummary = () => API.get('/ticketing/summary')
 export const getAuthCaptcha = () => API.get('/auth/captcha')
 export const webLogin = (data) => API.post('/auth/web-login', data)
-export const listUsers = () => API.get('/users')
+export const listUsers = (includeInactive = false) => API.get(includeInactive ? '/users?include_inactive=true' : '/users')
 export const createUser = (data) => API.post('/users', data, { headers: generationHeaders() })
 export const updateUser = (id, data) => API.patch(`/users/${id}`, data, { headers: generationHeaders() })
 export const deleteUser = (id) => API.delete(`/users/${id}`)
@@ -139,5 +147,6 @@ export const disableDataSourceRegistration = (id) => API.post(`/data-sources/${i
 export const searchCases = (q) => API.get(`/cases/search?q=${encodeURIComponent(q || '')}`)
 export const shareReport = (projectId, data) => API.post(`/reports/${projectId}/share`, data)
 export const generateFeasibilityReport = (projectId, data) => API.post(`/projects/${projectId}/feasibility-report`, data)
+export const generateReferenceDecisionReport = (projectId) => API.post(`/projects/${projectId}/reference-decision-report`)
 
 export default API

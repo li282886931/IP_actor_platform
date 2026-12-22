@@ -1,11 +1,7 @@
 import API from './api'
+import { getAuthHeaders } from './httpClient'
 
-function headers() {
-  const token = localStorage.getItem('starhub-token')
-  let tenant
-  try { tenant = JSON.parse(localStorage.getItem('starhub-tenant') || 'null') } catch { tenant = null }
-  return { ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(tenant?.id ? { 'X-Tenant-Id': String(tenant.id) } : {}) }
-}
+const headers = getAuthHeaders
 export const getDecisionWorkspace = () => API.get('/decision/workspace', { headers: headers() })
 export const decisionMutation = (path, body, requestKey) => {
   const payload = { ...body, request_key: requestKey }
@@ -18,3 +14,5 @@ export const decisionMutation = (path, body, requestKey) => {
 }
 export const replayDecisionReport = id => API.get(`/decision/reports/${id}/replay`, { headers: headers() })
 export const calculateDecisionScenarios = (id, body) => API.post(`/decision/projects/${id}/scenarios`, body, { headers: headers() })
+export const getProductSupplement = id => API.get(`/projects/${id}/supplement`, { headers: headers() })
+export const supplementMutation = (id, action, body, requestKey) => API.post(`/projects/${id}/supplement/${action}`, { ...body, request_key: requestKey }, { headers: headers() })

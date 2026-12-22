@@ -1,0 +1,77 @@
+<template>
+ <view class="qa-screen" :style="{bottom:keyboardHeight+'px',paddingTop:statusBarHeight+'px'}">
+  <view class="qa-header"><button class="qa-back" aria-label="返回工作区" @tap="emit('close')">返回</button><view class="qa-heading"><text class="qa-title">对话问答</text><text class="qa-subtitle">数据助手</text></view><view class="qa-header-space" /></view>
+  <scroll-view class="qa-scroll" :scroll-y="true" :scroll-into-view="scrollTarget" :scroll-with-animation="true">
+   <view class="qa-transcript">
+    <view v-if="!messages.length" class="qa-intro"><text class="qa-intro-title">从当前项目的问题开始</text><text class="qa-note">{{ projectId ? '使用已授权项目资料回答，公开信息与分析结论仍需核验。' : '请先在项目页选择项目，再开始问答。' }}</text><button v-if="!projectId" class="pen-secondary" @tap="emit('close')">返回选择项目</button></view>
+    <view v-for="(message,index) in messages" :id="'qa-message-'+index" :key="index" :class="message.role === 'user' ? 'qa-message qa-message-user' : 'qa-message qa-message-assistant'"><text class="qa-speaker">{{ message.role === 'user' ? '你' : '数据助手' }}</text><text class="qa-content">{{ message.content }}</text></view>
+    <view v-if="busy" id="qa-pending" class="qa-pending"><text>正在读取资料并分析…</text></view>
+   </view>
+  </scroll-view>
+  <view class="qa-composer">
+   <view v-if="error" class="qa-error" role="alert"><text>{{ error }}</text><button class="qa-retry" :disabled="busy" @tap="ask">重试</button></view>
+   <view class="qa-input-row"><textarea class="qa-input" :value="question" :maxlength="2000" :adjust-position="false" :show-confirm-bar="false" placeholder="输入要核验的问题" aria-label="输入问题" @input="editQuestion($event.detail.value)" @keyboardheightchange="keyboardHeight = Math.max(0,$event.detail.height || 0)" /><button class="qa-send" :disabled="busy || !projectId || !question.trim()" @tap="ask">{{ busy ? '分析中' : '发送' }}</button></view>
+   <text class="qa-disclosure">回答用于辅助判断，请核验关键数据与来源。</text>
+  </view>
+ </view>
+</template>
+<script setup lang="uts">
+import { ref, computed, onMounted, onUnmounted } from 'vue'
+import { request, session } from '../services/request.js'
+import { cleanText, draftKey } from '../services/domain.js'
+import { runtime } from '../services/platform.js'
+const props=defineProps({projectId:{type:Number,default:0}})
+const emit=defineEmits(['close'])
+const s=session(),key=draftKey(s.user,s.tenant,'chat-'+props.projectId),saved=runtime.getStorageSync(key) || {}
+const question=ref(typeof saved.question==='string'?saved.question:''),busy=ref(false),error=ref(''),keyboardHeight=ref(0),statusBarHeight=ref(0)
+const messages=ref<any[]>(Array.isArray(saved.messages)?saved.messages.filter(m=>['user','assistant'].includes(m.role) && typeof m.content==='string').map(m=>({role:m.role,content:cleanText(m.content)})).slice(-40):[])
+const scrollTarget=computed(()=>busy.value?'qa-pending':messages.value.length?'qa-message-'+(messages.value.length-1):'')
+let alive=true
+function remember(){runtime.setStorageSync(key,{question:question.value,messages:messages.value.slice(-40)})}
+function editQuestion(value){question.value=value;remember()}
+async function ask(){
+ if(busy.value)return
+ if(!props.projectId || !question.value.trim()){error.value='请先选择项目并填写问题。';return}
+ const pid=props.projectId,content=question.value.trim(),previous=messages.value
+ busy.value=true;error.value='';messages.value=[...previous,{role:'user',content}]
+ try{
+  const result=await request('/agent/chat','POST',{project_id:pid,message:content,use_ai:true})
+  if(!alive || pid!==props.projectId)return
+  const answer=cleanText(result.answer || result.message || '').trim()
+  if(!answer)throw new Error('未收到回答，请重试。')
+  messages.value=[...messages.value,{role:'assistant',content:answer}].slice(-40);question.value='';remember()
+ }catch(e:unknown){if(alive){messages.value=previous;error.value=e instanceof Error?e.message:'加载失败，请重试'}}
+ finally{if(alive)busy.value=false}
+}
+onMounted(()=>{if(typeof uni.getWindowInfo==='function')statusBarHeight.value=uni.getWindowInfo().statusBarHeight || 0})
+onUnmounted(()=>{alive=false})
+</script>
+<style>
+.qa-screen { position:fixed; top:0; right:0; bottom:0; left:0; z-index:100; display:flex; flex-direction:column; box-sizing:border-box; overflow:hidden; background:#eaf1fc; color:#1d1d1f; }
+.qa-header { display:flex; flex-direction:row; flex-shrink:0; align-items:center; justify-content:space-between; padding:12px 18px; border-bottom:1px solid #d8e2f0; background:#f7faff; }
+.qa-back { width:56px; margin:0; padding:0; font-size:15px; line-height:42px; color:#0066cc; background:transparent; border:none; }
+.qa-back::after { border:none; }
+.qa-heading { display:flex; flex-direction:column; align-items:center; }
+.qa-title { font-size:18px; font-weight:600; line-height:26px; }
+.qa-subtitle { font-size:12px; color:#62626b; line-height:20px; }
+.qa-header-space { width:56px; }
+.qa-scroll { flex:1; height:0; min-height:0; width:100%; }
+.qa-transcript { padding:24px 18px; }
+.qa-intro { padding:20px 0; }
+.qa-intro-title { display:block; font-size:22px; font-weight:600; line-height:32px; }
+.qa-note { display:block; margin-top:12px; font-size:14px; line-height:24px; color:#62626b; }
+.qa-message { margin:0 0 22px; }
+.qa-message-user { margin-left:28px; padding:14px 16px; background:#dbeafe; border-radius:16px; }
+.qa-message-assistant { padding:2px 0; }
+.qa-speaker { display:block; margin-bottom:8px; font-size:12px; color:#535f73; }
+.qa-content { display:block; white-space:pre-wrap; overflow-wrap:anywhere; font-size:16px; line-height:27px; }
+.qa-pending { padding:10px 0; font-size:14px; color:#62626b; }
+.qa-composer { flex-shrink:0; padding:12px 16px; padding-bottom:calc(12px + env(safe-area-inset-bottom)); background:#f7faff; border-top:1px solid #d8e2f0; }
+.qa-input-row { display:flex; flex-direction:row; align-items:flex-end; }
+.qa-input { flex:1; min-width:0; width:0; height:72px; box-sizing:border-box; padding:12px; background:#ffffff; border:1px solid #ccd8e9; border-radius:12px; font-size:15px; color:#1d1d1f; }
+.qa-send { flex-shrink:0; width:64px; margin:0 0 0 10px; padding:0; line-height:44px; font-size:15px; color:#ffffff; background:#0066cc; border-radius:10px; }
+.qa-send[disabled] { color:#616d7e; background:#dbe3ef; }
+.qa-disclosure { display:block; margin-top:10px; font-size:12px; line-height:18px; color:#62626b; }
+.qa-error { display:flex; flex-direction:row; align-items:center; justify-content:space-between; margin-bottom:10px; font-size:14px; color:#9f3c32; }
+.qa-retry { flex-shrink:0; margin:0 0 0 8px; padding:0 12px; line-height:32px; font-size:13px; color:#0066cc; background:#ffffff; border:1px solid #ccd8e9; border-radius:8px; }
+</style>

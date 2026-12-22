@@ -188,6 +188,22 @@ CREATE TABLE artists (
 CREATE INDEX ix_artists_name ON artists (name);
 CREATE INDEX ix_artists_id ON artists (id);
 
+CREATE TABLE artist_ranking_entries (
+	id INTEGER NOT NULL AUTO_INCREMENT,
+	source_key VARCHAR(128) NOT NULL,
+	artist_id INTEGER NOT NULL,
+	ranking_date DATE NOT NULL,
+	display_name VARCHAR(255) NOT NULL,
+	active BOOL NOT NULL,
+	last_attempt_date DATE,
+	last_success_date DATE,
+	PRIMARY KEY (id),
+	UNIQUE (source_key),
+	UNIQUE (artist_id),
+	FOREIGN KEY(artist_id) REFERENCES artists (id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE INDEX ix_artist_ranking_entries_last_attempt_date ON artist_ranking_entries (last_attempt_date);
+
 CREATE TABLE tenants (
 	id INTEGER NOT NULL AUTO_INCREMENT,
 	name VARCHAR(255) NOT NULL,

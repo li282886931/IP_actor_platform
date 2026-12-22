@@ -21,6 +21,11 @@ EXCLUDED_FRAMEWORK_PATHS = {
 }
 
 EXPECTED_ROUTE_SIGNATURES = {
+    ("GET", "/projects/{project_id}/supplement"),
+    ("POST", "/projects/{project_id}/supplement/config"),
+    ("POST", "/projects/{project_id}/supplement/assess"),
+    ("POST", "/projects/{project_id}/supplement/dispatch"),
+    ("POST", "/projects/{project_id}/supplement/verify"),
     ("GET", "/surveys"),
     ("POST", "/surveys"),
     ("GET", "/surveys/{survey_id}"),
@@ -109,9 +114,12 @@ EXPECTED_ROUTE_SIGNATURES = {
     ("GET", "/projects"),
     ("GET", "/projects/{project_id}"),
     ("GET", "/projects/{project_id}/analysis-jobs/{job_id}"),
+    ("GET", "/projects/{project_id}/data-context"),
     ("GET", "/projects/{project_id}/calibration"),
     ("GET", "/projects/{project_id}/decision-snapshots"),
     ("GET", "/projects/{project_id}/versions"),
+    ("GET", "/projects/{project_id}/report-suites"),
+    ("GET", "/projects/{project_id}/report-suites/{suite_id}/download"),
     ("GET", "/projects/{project_id}/work-plan"),
     ("GET", "/reports/files/{evidence_id}"),
     ("GET", "/risks"),
@@ -169,7 +177,10 @@ EXPECTED_ROUTE_SIGNATURES = {
     ("POST", "/projects"),
     ("POST", "/projects/{project_id}/analysis-jobs"),
     ("POST", "/projects/{project_id}/feasibility-report"),
+    ("POST", "/projects/{project_id}/reference-decision-report"),
     ("POST", "/projects/{project_id}/versions"),
+    ("POST", "/projects/{project_id}/report-suites/analyze"),
+    ("POST", "/projects/{project_id}/report-suites/{suite_id}/retry"),
     ("POST", "/projects/{project_id}/work-events"),
     ("POST", "/projects/{project_id}/work-plan/refresh"),
     ("POST", "/reports/{project_id}/share"),
@@ -184,6 +195,7 @@ EXPECTED_ROUTE_SIGNATURES = {
 }
 
 EXPECTED_TABLE_NAMES = {
+    "artist_ranking_entries",
     "surveys", "survey_versions", "survey_participants",
     "survey_submissions", "survey_answers", "survey_audits",
     "city_profiles", "decision_rule_versions", "decision_reports", "operating_records",

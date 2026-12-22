@@ -2,6 +2,8 @@
 
 这是一个以“演出/艺人/AI 宣发”为核心的全栈应用，包含 Python FastAPI 后端和 React + Vite 前端。项目支持艺人热度查询、演出列表展示、AI 文案生成以及预约流程。
 
+当前 Web 页面入口为 `starhub-web/src/pen`，小程序唯一工程入口为 `ip_actor_uniapp_x`（uni-app x）。两端页面清单来自 `deliverables/锐音场统一原型/锐音场-统一设计主稿.pen`。小程序构建与接口说明见 [uni-app x 工程说明](ip_actor_uniapp_x/README.md)。旧小程序工程已按要求清除。
+
 ## Docker Compose 部署
 
 在项目根目录运行：

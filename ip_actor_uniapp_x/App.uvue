@@ -1,0 +1,10 @@
+<script lang="uts">
+export default {
+  onLaunch() {},
+  onShow() {},
+  onHide() {}
+}
+</script>
+<style>
+@import './styles/pen.css';
+</style>

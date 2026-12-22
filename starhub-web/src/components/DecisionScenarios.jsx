@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { calculateDecisionScenarios } from '../decisionApi'
+import { apiErrorMessage } from '../httpClient'
 import { Fields, parseFields, percent } from '../pages/decisionFields'
 
 const fields = [
@@ -23,7 +24,7 @@ export default function DecisionScenarios({ projectId }) {
     try {
       const response = await calculateDecisionScenarios(projectId, { ...parseFields(fields, values), prices: [Number(nextPrice)] })
       if (id === sequence.current) setResult(response.data.data)
-    } catch (e) { if (id === sequence.current) setError(e.response?.data?.detail || '测算失败，请检查参数') }
+    } catch (e) { if (id === sequence.current) setError(apiErrorMessage(e, '测算失败，请检查参数')) }
     finally { if (id === sequence.current) setBusy(false) }
   }
   const base = Number(values.base_price)

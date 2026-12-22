@@ -112,7 +112,7 @@ it('accepts a legitimate unavailable response without a published version', asyn
   api.getPublicSurvey.mockResolvedValue(wrap({ title: '问卷尚未发布', questions: [], version: null,
     collection_state: 'unavailable', collector_name: 'Host', sms_configured: false, privacy_notice: 'Purpose' }))
   mount()
-  expect(await screen.findByText('问卷暂不可用，请联系收集方。')).toBeInTheDocument()
+  expect(await screen.findByText('当前问卷未开放填写，请联系收集方。')).toBeInTheDocument()
   expect(screen.queryByLabelText('手机号')).not.toBeInTheDocument()
 })
 

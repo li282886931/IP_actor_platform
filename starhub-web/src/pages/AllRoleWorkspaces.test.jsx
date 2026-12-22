@@ -79,9 +79,15 @@ it('searches audience discovery and lists only owned reservations', async () => 
 it('retries failed workspace requests', async () => {
   getBrandWorkspace.mockRejectedValueOnce(new Error('offline'))
   mount(<BrandWorkspace />)
-  await screen.findByText('工作台数据暂时不可用')
+  await screen.findByText('工作台加载失败，请重试。')
   await userEvent.click(screen.getByRole('button', { name: '重试' }))
   expect(await screen.findByRole('heading', { name: '品牌合作工作台' })).toBeInTheDocument()
+})
+it('explains workspace permission failures without claiming data is absent', async () => {
+  getBrandWorkspace.mockRejectedValueOnce({ response: { status: 403 } })
+  mount(<BrandWorkspace />)
+  expect(await screen.findByText('当前账号没有查看工作台的权限，请联系管理员。')).toBeInTheDocument()
+  expect(screen.queryByText(/不可用/)).not.toBeInTheDocument()
 })
 it('shows cancelled reservation status on the existing audience page', async () => {
   getAudienceWorkspace.mockResolvedValueOnce({ data: { data: { ...payload, reservations: [{ id: 3, status: 'cancelled', show: { id: 1, title: '取消后的现场' } }] } } })

@@ -104,10 +104,15 @@ def test_compose_contract_renders_and_keeps_database_private(tmp_path):
     assert result.returncode == 0, result.stderr
     config = json.loads(result.stdout)
     services = config["services"]
-    assert set(services) == {"web", "backend", "mysql", "redis"}
-    for name in ("backend", "mysql", "redis"):
+    assert set(services) == {"web", "backend", "public-collection-worker", "mysql", "redis"}
+    for name in ("backend", "public-collection-worker", "mysql", "redis"):
         assert not services[name].get("ports")
     assert services["backend"]["depends_on"]["mysql"]["condition"] == "service_healthy"
+    assert services["public-collection-worker"]["command"] == [
+        "python", "-m", "deploy.bootstrap", "--public-collection",
+    ]
+    assert services["public-collection-worker"]["healthcheck"]["disable"] is True
+    assert services["public-collection-worker"]["depends_on"]["backend"]["condition"] == "service_healthy"
     assert services["backend"]["environment"]["LLAMA_SERVER_URL"] == ""
     assert services["backend"]["environment"]["LLAMA_SERVER_TIMEOUT_SECONDS"] == "300"
     assert services["backend"]["environment"]["LLAMA_SERVER_MAX_TOKENS"] == "800"

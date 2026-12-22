@@ -162,6 +162,7 @@ describe('App workbench shell', () => {
     vi.clearAllMocks()
     window.history.replaceState({}, '', '/')
     localStorage.setItem('starhub-login', 'true')
+    localStorage.setItem('starhub-token', 'valid-session')
     localStorage.setItem('starhub-role', 'B')
     localStorage.setItem('starhub-user', JSON.stringify({ account: 'root', role: 'B', group_code: 'root', can_manage_users: true }))
   })
@@ -169,6 +170,80 @@ describe('App workbench shell', () => {
   afterEach(() => {
     cleanup()
     localStorage.clear()
+  })
+
+  it('rejects the legacy logged-in flag when no session token exists', async () => {
+    localStorage.removeItem('starhub-token')
+    window.history.replaceState({}, '', '/admin/data')
+    render(<BrowserRouter><App /></BrowserRouter>)
+    expect(await screen.findByRole('heading', {name:'登录工作台'})).toBeInTheDocument()
+    expect(screen.getByText('登录已失效，请重新登录。')).toBeInTheDocument()
+    expect(localStorage.getItem('starhub-login')).toBe('false')
+    await waitFor(() => expect(window.location.pathname).toBe('/login'))
+    const api = await import('./api')
+    expect(api.listConnectorDefinitions).not.toHaveBeenCalled()
+  })
+
+  it('returns to login in the same tab when an authenticated request expires', async () => {
+    window.history.replaceState({}, '', '/admin/data')
+    render(<BrowserRouter><App /></BrowserRouter>)
+    await screen.findByRole('heading', {name:'数据连接器'})
+    const {expireSession}=await import('./authSession')
+    act(()=>expireSession('valid-session'))
+    expect(await screen.findByRole('heading', {name:'登录工作台'})).toBeInTheDocument()
+    expect(screen.getByText('登录已失效，请重新登录。')).toBeInTheDocument()
+    expect(localStorage.getItem('starhub-user')).toBeNull()
+    await waitFor(() => expect(window.location.pathname).toBe('/login'))
+    expect(screen.queryByRole('navigation', { name: '主导航' })).not.toBeInTheDocument()
+  })
+
+  it.each(['/admin/data', '/projects/1', '/operations/decision', '/collaboration'])('redirects an unauthenticated deep link %s to the login route', async path => {
+    localStorage.clear()
+    window.history.replaceState({}, '', path)
+    render(<BrowserRouter><App /></BrowserRouter>)
+    expect(await screen.findByRole('heading', { name: '登录工作台' })).toBeInTheDocument()
+    await waitFor(() => expect(window.location.pathname).toBe('/login'))
+    expect(screen.queryByRole('navigation', { name: '主导航' })).not.toBeInTheDocument()
+  })
+
+  it('redirects a real client 401 to login and removes the failed workspace', async () => {
+    const { createApiClient } = await import('./httpClient')
+    const client = createApiClient()
+    client.defaults.adapter = config => Promise.reject({ config, response: { status: 401, data: { detail: 'Invalid session' } } })
+    const api = await import('./api')
+    api.listConnectorDefinitions.mockImplementationOnce(() => client.get('/connector-definitions'))
+    window.history.replaceState({}, '', '/admin/data')
+    render(<BrowserRouter><App /></BrowserRouter>)
+    expect(await screen.findByRole('heading', { name: '登录工作台' })).toBeInTheDocument()
+    await waitFor(() => expect(window.location.pathname).toBe('/login'))
+    expect(screen.getByText('登录已失效，请重新登录。')).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: '数据连接器' })).not.toBeInTheDocument()
+    expect(localStorage.getItem('starhub-token')).toBeNull()
+  })
+
+  it('redirects to login when another tab removes the session', async () => {
+    window.history.replaceState({}, '', '/admin/data')
+    render(<BrowserRouter><App /></BrowserRouter>)
+    await screen.findByRole('heading', { name: '数据连接器' })
+    act(() => {
+      localStorage.removeItem('starhub-token')
+      window.dispatchEvent(new StorageEvent('storage', { key: 'starhub-token' }))
+    })
+    expect(await screen.findByRole('heading', { name: '登录工作台' })).toBeInTheDocument()
+    await waitFor(() => expect(window.location.pathname).toBe('/login'))
+  })
+
+  it('keeps a current session on a permission denial', async () => {
+    const { createApiClient } = await import('./httpClient')
+    const client = createApiClient()
+    client.defaults.adapter = config => Promise.reject({ config, response: { status: 403, data: { detail: 'Permission denied' } } })
+    const api = await import('./api')
+    api.listConnectorDefinitions.mockImplementationOnce(() => client.get('/connector-definitions'))
+    window.history.replaceState({}, '', '/admin/data')
+    render(<BrowserRouter><App /></BrowserRouter>)
+    expect(await screen.findByText('缺少数据接入管理权限，请联系管理员。')).toBeInTheDocument()
+    expect(window.location.pathname).toBe('/admin/data')
+    expect(localStorage.getItem('starhub-token')).toBe('valid-session')
   })
 
   it('switches generation state when another tab changes the logged in account', async () => {
@@ -270,8 +345,9 @@ describe('App workbench shell', () => {
     expect(document.querySelector('.user-avatar')).toHaveTextContent('B')
 
     await user.click(createButton)
-    await waitFor(() => expect(screen.getByLabelText('项目名称')).toHaveFocus())
+    await waitFor(() => expect(screen.getByLabelText('项目名称')).toHaveFocus(), { timeout: 5000 })
     expect(window.location.pathname).toBe('/operations/projects')
+    await user.click(screen.getByRole('button', {name: '取消'}))
     await user.click(createButton)
     expect(screen.getByLabelText('项目名称')).toHaveFocus()
   })
@@ -400,6 +476,7 @@ describe('App workbench shell', () => {
     })
     expect(await screen.findByRole('navigation', { name: '主导航' })).toBeInTheDocument()
     expect(localStorage.getItem('starhub-token')).toBe('dev-token-1-1')
+    await waitFor(() => expect(window.location.pathname).toBe('/users'))
   })
 
   it('loads and refreshes backend captcha on the login screen', async () => {

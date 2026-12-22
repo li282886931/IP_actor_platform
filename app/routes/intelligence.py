@@ -4,6 +4,8 @@ from app.integrations import connectors as connector_integration
 from app.integrations import connector_runtime
 from app.integrations import douyin_mcp
 from app.integrations import weibo_api
+from app.integrations.baidu_search import fetch_baidu_search
+from app.integrations.volcengine_search import fetch_volcengine_search
 from app.models import AlertEvent
 from app.models import Assumption
 from app.models import DataAsset
@@ -39,6 +41,8 @@ from fastapi import Depends
 from fastapi import HTTPException
 from fastapi import Header
 from app.services import live_analysis
+from app.services.project_data import build_project_data, data_readings
+from app.services.public_collection import local_activity_context
 from sqlalchemy.orm import Session
 from typing import Optional
 import hashlib
@@ -48,12 +52,13 @@ import json
 router = APIRouter()
 
 
-def build_project_analysis_result(db: Session, project: Project, version: ProjectVersion):
+def build_project_analysis_result(db: Session, project: Project, version: ProjectVersion, connected_data=None):
     facts = db.query(Fact).filter(Fact.project_id == project.id).all()
     assumptions = db.query(Assumption).filter(Assumption.project_id == project.id).all()
     risks = db.query(Risk).filter(Risk.project_id == project.id).all()
     gates = db.query(Gate).filter(Gate.project_id == project.id).all()
-    evidences = db.query(Evidence).filter(Evidence.project_id == project.id).all()
+    evidences = db.query(Evidence).filter(Evidence.project_id == project.id,
+                                        Evidence.evidence_type != 'report_suite').all()
     external_jobs = db.query(ExternalDataJob).filter(ExternalDataJob.project_id == project.id).all()
     finance_result = version.finance_result or {}
     neutral_profit = ((finance_result.get('scenarios') or {}).get('neutral') or {}).get('profit')
@@ -69,7 +74,12 @@ def build_project_analysis_result(db: Session, project: Project, version: Projec
     else:
         recommendation = 'advance'
 
+    if neutral_profit is None and recommendation == 'advance':
+        recommendation = 'conditional_advance'
+
     human_review_questions = []
+    if neutral_profit is None:
+        human_review_questions.append('请补齐真实财务参数并完成测算，当前无法判断收益与保本人数。')
     if pending_facts:
         human_review_questions.append('请核验解析生成的候选事实是否与原始资料一致。')
     if pending_gates:
@@ -78,6 +88,15 @@ def build_project_analysis_result(db: Session, project: Project, version: Projec
         human_review_questions.append('请确认开放风险的缓释措施和责任人。')
     if not human_review_questions:
         human_review_questions.append('请负责人复核分析结论后再形成最终决策。')
+    if connected_data and connected_data['pending_count']:
+        human_review_questions.append(f"请核验已接入的 {connected_data['pending_count']} 条资料及其来源、日期与适用范围。")
+        if recommendation == 'advance':
+            recommendation = 'conditional_advance'
+    activity = local_activity_context(db, project) if project.type == 'concert' else None
+    if activity:
+        human_review_questions.append(f"{activity['title']}：{activity['message']}{activity['review']}")
+        if activity["status"] == "needs_review" and recommendation == "advance":
+            recommendation = "conditional_advance"
 
     return {
         "project": {
@@ -87,6 +106,8 @@ def build_project_analysis_result(db: Session, project: Project, version: Projec
             "artist_name": project.artist_name,
         },
         "version_id": version.id,
+        "connected_data": connected_data,
+        "local_public_activity": activity,
         "inputs": {
             "facts": {
                 "total": len(facts),
@@ -345,11 +366,31 @@ def get_external_data_job(job_id: int, db: Session = Depends(get_db)):
     return json_ok(serialize_external_data_job(job))
 
 @router.post('/external-data/jobs/{job_id}/run')
-def run_external_data_job(job_id: int, db: Session = Depends(get_db)):
-    tenant_id = get_default_tenant_id(db)
+def run_external_data_job(job_id: int, db: Session = Depends(get_db),
+                          authorization: Optional[str] = Header(default=None),
+                          x_tenant_id: Optional[str] = Header(default=None)):
+    return _run_external_data_job(job_id, db, get_default_tenant_id(db), authorization, x_tenant_id)
+
+
+def _run_external_data_job(job_id, db, tenant_id, authorization=None, x_tenant_id=None):
     job = db.query(ExternalDataJob).filter(ExternalDataJob.id == job_id, ExternalDataJob.tenant_id == tenant_id).first()
     if not job:
         raise HTTPException(status_code=404, detail='External data job not found')
+    # The new paid search requires a valid session and project management duty.
+    search_source = db.query(DataSource).filter(
+        DataSource.id == (job.parameters or {}).get('data_source_id'),
+        DataSource.connector_key == 'volcengine_search',
+    ).first()
+    if job.provider == 'volcengine_search' or search_source:
+        from app.services.auth import resolve_request_context
+        from app.services.collaboration import project_access
+        ctx = resolve_request_context(db, authorization=authorization or '', tenant_header=x_tenant_id)
+        if ctx.tenant.id != job.tenant_id:
+            raise HTTPException(403, 'Tenant access denied')
+        if ctx.user.group_code != 'root':
+            if not job.project_id:
+                raise HTTPException(403, 'Project management permission is required')
+            project_access(db, ctx, job.project_id, duty='manage')
     if job.status == 'completed':
         return json_ok(serialize_external_data_job(job))
     data_source_id = (job.parameters or {}).get('data_source_id')
@@ -400,6 +441,11 @@ def run_external_data_job(job_id: int, db: Session = Depends(get_db)):
             }
             or source.source_kind == 'skill'
         )
+        if source.connector_key in {'douyin_bing_search', 'weibo_topic_search'}:
+            reason = connector_runtime.execution_block_reason(
+                source, definition, job.parameters or {},
+            )
+            can_fetch = not reason
         if is_runtime_connector:
             reason = connector_runtime.execution_block_reason(
                 source,
@@ -437,7 +483,7 @@ def run_external_data_job(job_id: int, db: Session = Depends(get_db)):
             db.refresh(job)
             return json_ok(serialize_external_data_job(job))
         if (
-            source.connector_key not in {'amap', 'qweather', 'douyin_bing_search', 'weibo_topic_search'}
+            source.connector_key not in {'amap', 'qweather', 'baidu_search', 'volcengine_search', 'douyin_bing_search', 'weibo_topic_search'}
             and not is_runtime_connector
         ):
             job.status = 'blocked'
@@ -451,6 +497,17 @@ def run_external_data_job(job_id: int, db: Session = Depends(get_db)):
             db.commit()
             db.refresh(job)
             return json_ok(serialize_external_data_job(job))
+    if source and source.connector_key in {'baidu_search', 'volcengine_search'}:
+        # Serialize imports per registration to prevent concurrent duplicate writes.
+        db.query(DataSource).filter(
+            DataSource.id == source.id, DataSource.tenant_id == tenant_id,
+        ).with_for_update().one()
+        job = db.query(ExternalDataJob).filter(
+            ExternalDataJob.id == job.id,
+        ).populate_existing().with_for_update().one()
+        if job.status == 'completed':
+            db.commit()
+            return json_ok(serialize_external_data_job(job))
     job.status = 'running'
     job.started_at = datetime.now(timezone.utc)
     if source:
@@ -463,7 +520,7 @@ def run_external_data_job(job_id: int, db: Session = Depends(get_db)):
                 connector_payload = weibo_api.search_topics(
                     job.parameters or {},
                 )
-            elif source.connector_key in {'amap', 'qweather'}:
+            elif source.connector_key in {'amap', 'qweather', 'baidu_search', 'volcengine_search'}:
                 credential = connector_integration.resolve_connector_credential(
                     source.connector_key,
                     source.credential_ref,
@@ -474,6 +531,22 @@ def run_external_data_job(job_id: int, db: Session = Depends(get_db)):
                         job.parameters or {},
                         connector_integration.requests.get,
                     )
+                elif source.connector_key in {'baidu_search', 'volcengine_search'}:
+                    project = db.query(Project).filter(
+                        Project.id == job.project_id,
+                        Project.tenant_id == tenant_id,
+                    ).first()
+                    parameters = job.parameters or {}
+                    fetch_search = (fetch_volcengine_search if source.connector_key == 'volcengine_search'
+                                    else fetch_baidu_search)
+                    connector_payload = fetch_search(credential, {
+                        **(source.scope_config or {}),
+                        **parameters,
+                        "query": parameters.get("query") or job.query,
+                        "artist": parameters.get("artist") or (project.artist_name if project else ""),
+                        "city": parameters.get("city") or (project.city if project else ""),
+                        "performance": parameters.get("performance") or (project.schedule if project else ""),
+                    })
                 else:
                     connector_payload = connector_integration.fetch_qweather_daily_forecast(
                         credential,
@@ -530,16 +603,22 @@ def run_external_data_job(job_id: int, db: Session = Depends(get_db)):
         content_hash = hashlib.sha256(
             json.dumps(raw_payload, ensure_ascii=False, sort_keys=True).encode("utf-8")
         ).hexdigest()
-        asset = db.query(DataAsset).filter(
+        asset_query = db.query(DataAsset).filter(
             DataAsset.tenant_id == tenant_id,
             DataAsset.project_id == job.project_id,
             DataAsset.data_source_id == source.id,
             DataAsset.content_hash == content_hash,
-        ).first()
+        )
+        if source.connector_key in {'baidu_search', 'volcengine_search'}:
+            asset_query = asset_query.with_for_update()
+        asset = asset_query.first()
         if asset:
-            records = db.query(DataRecord).filter(
+            records_query = db.query(DataRecord).filter(
                 DataRecord.asset_id == asset.id,
-            ).order_by(DataRecord.id).all()
+            )
+            if source.connector_key in {'baidu_search', 'volcengine_search'}:
+                records_query = records_query.with_for_update()
+            records = records_query.order_by(DataRecord.id).all()
         else:
             asset = DataAsset(
                 tenant_id=tenant_id,
@@ -549,12 +628,28 @@ def run_external_data_job(job_id: int, db: Session = Depends(get_db)):
                 source_uri=connector_payload["source_uri"],
                 content_hash=content_hash,
                 visibility='project',
-                status='parsed',
+                status=connector_payload.get("status", 'parsed'),
                 raw_payload_ref=f"connector://{source.connector_key}/jobs/{job.id}",
                 created_by=job.requested_by,
             )
             db.add(asset)
             db.flush()
+            record_items = connector_payload["records"]
+            if source.connector_key in {'baidu_search', 'volcengine_search'}:
+                existing_hashes = {
+                    (record.lineage or {}).get("reference_hash")
+                    for record in db.query(DataRecord).join(
+                        DataAsset, DataRecord.asset_id == DataAsset.id,
+                    ).filter(
+                        DataAsset.tenant_id == tenant_id,
+                        DataAsset.project_id == job.project_id,
+                        DataAsset.data_source_id == source.id,
+                    ).with_for_update()
+                }
+                record_items = [
+                    item for item in record_items
+                    if item["lineage"]["reference_hash"] not in existing_hashes
+                ]
             records = [
                 DataRecord(
                     tenant_id=tenant_id,
@@ -564,23 +659,26 @@ def run_external_data_job(job_id: int, db: Session = Depends(get_db)):
                     metric_key=item["metric_key"],
                     value_json=item["value_json"],
                     confidence=item["confidence"],
-                    record_status='observed',
+                    record_status=item.get("record_status", 'observed'),
                     lineage={
                         "connector_key": source.connector_key,
                         "operation": connector_payload["operation"],
                         "source_id": source.id,
+                        **item.get("lineage", {}),
                     },
                 )
-                for item in connector_payload["records"]
+                for item in record_items
             ]
             db.add_all(records)
             db.flush()
         source_label = f"connector-source:{source.id}"
+        evidence_query = db.query(Evidence).filter(
+            Evidence.project_id == job.project_id, Evidence.source == source_label,
+        )
+        if source.connector_key in {'baidu_search', 'volcengine_search'}:
+            evidence_query = evidence_query.with_for_update()
         evidence = next((
-            item for item in db.query(Evidence).filter(
-                Evidence.project_id == job.project_id,
-                Evidence.source == source_label,
-            )
+            item for item in evidence_query
             if (item.meta or {}).get("content_hash") == content_hash
         ), None)
         if not evidence:
@@ -598,6 +696,10 @@ def run_external_data_job(job_id: int, db: Session = Depends(get_db)):
                     "connector_key": source.connector_key,
                     "operation": connector_payload["operation"],
                     "requires_human_verification": True,
+                    **({"query": (job.parameters or {}).get("query") or job.query,
+                        "references": [
+                            item["value_json"] for item in connector_payload["records"]
+                        ]} if source.connector_key in {'baidu_search', 'volcengine_search'} else {}),
                 },
             )
             db.add(evidence)
@@ -609,6 +711,11 @@ def run_external_data_job(job_id: int, db: Session = Depends(get_db)):
             "asset": serialize_data_asset(asset, records),
             "evidence_id": evidence.id,
             "item_count": len(records),
+            **({"search_summary": connector_payload.get('search_summary', ''),
+                "summary_status": "needs_review", "usage": connector_payload.get('usage', {})}
+               if source.connector_key == 'volcengine_search' else {}),
+            **({"reference_count": len(connector_payload["records"])}
+               if source.connector_key in {'baidu_search', 'volcengine_search'} else {}),
             "requires_human_verification": True,
         }
         job.status = 'completed'
@@ -622,7 +729,7 @@ def create_project_analysis_job(project_id: int, payload: ProjectAnalysisJobIn, 
                                 authorization: Optional[str] = Header(default=None),
                                 x_tenant_id: Optional[str] = Header(default=None)):
     readings = []
-    if payload.reads:
+    if payload.reads or payload.use_ai or authorization:
         context, project = live_analysis.context_for_project(db, authorization, x_tenant_id, project_id)
         tenant, user = context.tenant, context.user
     else:
@@ -646,22 +753,45 @@ def create_project_analysis_job(project_id: int, payload: ProjectAnalysisJobIn, 
         version_id=version.id,
         purpose=payload.purpose or '',
         status='running',
-        parameters={**(payload.parameters or {}), "reads": [item.model_dump() for item in payload.reads]},
+        parameters={**(payload.parameters or {}), "reads": [item.model_dump() for item in payload.reads], "use_ai": payload.use_ai},
         result={},
         requested_by=user.id,
         started_at=datetime.now(timezone.utc),
     )
     db.add(job)
     db.flush()
-    job.result = build_project_analysis_result(db, project, version)
+    connected_data = build_project_data(db, context, project) if authorization else None
+    job.result = build_project_analysis_result(db, project, version, connected_data)
     if payload.reads:
         job.result = {**job.result, "live_readings": readings,
                       "human_review_questions": [*job.result["human_review_questions"],
                           "请核验实时网页／API 来源的适用范围、读取时间与原始内容；失败来源需补充。"]}
+    if payload.use_ai:
+        answer, mode, warning = live_analysis.synthesize(project, payload.purpose or '综合研判项目是否具备推进条件',
+            readings + (data_readings(connected_data) if connected_data else []), job.result['analysis_summary'],
+            {**live_analysis.decision_context(db, context, project, version),
+             'local_public_activity': job.result['local_public_activity']})
+        job.result = {**job.result, 'model_analysis': answer, 'answer_mode': mode, 'warning': warning}
     job.status = 'completed'
     job.completed_at = datetime.now(timezone.utc)
     db.commit()
     db.refresh(job)
+    if authorization:
+        from app.services import report_suites
+        try:
+            with db.begin_nested():
+                suite = report_suites.create(db, context, project, version, job)
+                summary = report_suites.serialize(suite)
+            job.result = {**job.result, 'report_suite': summary}
+        except HTTPException as error:
+            job.result = {**job.result, 'report_suite': {'status': 'unavailable',
+                          'message': error.detail if error.status_code == 403 else '报告生成失败，请重新分析'}}
+        except Exception:
+            import logging
+            logging.getLogger(__name__).exception('Automatic report suite generation failed for analysis %s', job.id)
+            job.result = {**job.result, 'report_suite': {'status': 'failed', 'message': '报告生成失败，请重新分析'}}
+        db.commit()
+        db.refresh(job)
     return json_ok(serialize_project_analysis_job(job))
 
 @router.get('/projects/{project_id}/analysis-jobs/{job_id}')
@@ -680,8 +810,14 @@ def get_project_analysis_job(project_id: int, job_id: int, db: Session = Depends
     ).first()
     if not job:
         raise HTTPException(status_code=404, detail='Project analysis job not found')
-    if (job.parameters or {}).get("reads"):
-        live_analysis.context_for_project(db, authorization, x_tenant_id, project_id)
+    if (job.result or {}).get('report_suite', {}).get('id'):
+        from app.services import report_suites
+        context, _ = live_analysis.context_for_project(db, authorization, x_tenant_id, project_id)
+        report_suites.get(db, context, project_id, job.result['report_suite']['id'])
+    if (job.parameters or {}).get("reads") or (job.parameters or {}).get('use_ai') or (job.result or {}).get('connected_data'):
+        context, _ = live_analysis.context_for_project(db, authorization, x_tenant_id, project_id)
+        if (job.parameters or {}).get('use_ai') and job.requested_by != context.user.id:
+            raise HTTPException(403, '请使用自己的账号重新生成研判，当前结果包含请求人的授权资料')
     return json_ok(serialize_project_analysis_job(job))
 
 @router.post('/agent/chat')
@@ -689,7 +825,7 @@ def agent_chat(payload: AgentChatIn, db: Session = Depends(get_db),
                authorization: Optional[str] = Header(default=None),
                x_tenant_id: Optional[str] = Header(default=None)):
     live_context = None
-    if payload.reads or payload.use_ai:
+    if payload.reads or payload.use_ai or (authorization and payload.project_id):
         live_context, _ = live_analysis.context_for_project(db, authorization, x_tenant_id, payload.project_id)
         tenant_id = live_context.tenant.id
     else:
@@ -710,6 +846,20 @@ def agent_chat(payload: AgentChatIn, db: Session = Depends(get_db),
     else:
         answer = "请先选择项目，我可以基于项目版本、财务测算、事实证据和风险给出下一步建议。"
     readings = live_analysis.collect(db, live_context, project, payload.reads) if payload.reads else []
+    connected_data = build_project_data(db, live_context, project) if live_context and project else None
+    activity = local_activity_context(db, project) if live_context and project.type == 'concert' else None
+    if activity:
+        answer += f"\n\n{activity['title']}：{activity['message']}{activity['review']}"
+    if connected_data:
+        answer += f"\n\n已接入资料：{connected_data['source_count']} 个来源、{connected_data['record_count']} 条适用记录，其中 {connected_data['pending_count']} 条待核验。"
+        for source in connected_data['sources']:
+            answer += f"\n- {source['source_name']}：{source['record_count']} 条，指标 " + '、'.join(source['metrics'])
+            if source['topic_record_counts']:
+                answer += '；涉及 ' + '、'.join(source['topic_record_counts'])
+            for excerpt in source['excerpts']:
+                answer += '\n  ' + excerpt['content']
+        if connected_data['pending_count']:
+            answer += '\n下一步：核验上述资料的来源、日期与适用范围，再补充项目参数。'
     if readings:
         answer += "\n\n实时读取依据（待人工核验）：\n" + "\n".join(
             f"[{i + 1}] {item['source_name']}：{item.get('excerpt') if item['status'] == 'completed' else item['error']}"
@@ -717,10 +867,22 @@ def agent_chat(payload: AgentChatIn, db: Session = Depends(get_db),
         answer += "\n\n请核验来源、统计口径与适用日期，读取内容不自动更新财务参数或通过审批。"
     mode, warning = "rules", ""
     if payload.use_ai:
-        answer, mode, warning = live_analysis.synthesize(project, payload.message, readings, answer)
+        answer, mode, warning = live_analysis.synthesize(project, payload.message,
+            readings + (data_readings(connected_data) if connected_data else []), answer,
+            {**live_analysis.decision_context(db, live_context, project), 'local_public_activity': activity})
     return json_ok({"answer": answer, "message": payload.message, "project_id": payload.project_id,
                     "readings": readings, "answer_mode": mode, "warning": warning,
+                    "connected_data": connected_data,
+                    "local_public_activity": activity,
                     "requires_human_verification": True})
+
+
+@router.get('/projects/{project_id}/data-context')
+def project_data_context(project_id: int, db: Session = Depends(get_db),
+                         authorization: Optional[str] = Header(default=None),
+                         x_tenant_id: Optional[str] = Header(default=None)):
+    context, project = live_analysis.context_for_project(db, authorization, x_tenant_id, project_id)
+    return json_ok(build_project_data(db, context, project))
 
 
 @router.get('/agent/sources')

@@ -11,6 +11,7 @@ from app.services import next_project_version_no
 from app.services import project_input_snapshot
 from app.services import serialize_project
 from app.services import serialize_version
+from app.services.public_collection import plan_project_collection
 from fastapi import APIRouter
 from fastapi import Depends
 from fastapi import HTTPException
@@ -83,6 +84,8 @@ def create_project(payload: ProjectIn, db: Session = Depends(get_db), ctx=Depend
     project.current_version_id = version.id
     db.commit()
     db.refresh(project)
+    plan_project_collection(db, project, trigger='project_created')
+    db.commit()
     return json_ok(serialize_project(project))
 
 @router.get('/projects/{project_id}')

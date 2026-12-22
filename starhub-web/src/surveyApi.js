@@ -1,17 +1,8 @@
-import axios from 'axios'
+import { createApiClient, getAuthHeaders } from './httpClient'
 
-const baseURL = import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000'
-export const surveyManagerClient = axios.create({ baseURL })
-export const surveyPublicClient = axios.create({ baseURL, withCredentials: false })
-const headers = () => {
-  let tenant
-  try { tenant = JSON.parse(localStorage.getItem('starhub-tenant') || 'null') } catch { tenant = null }
-  const token = localStorage.getItem('starhub-token')
-  return {
-    ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    ...(tenant?.id ? { 'X-Tenant-Id': String(tenant.id) } : {}),
-  }
-}
+export const surveyManagerClient = createApiClient()
+export const surveyPublicClient = createApiClient({ anonymous: true })
+const headers = getAuthHeaders
 const path = id => `/surveys/${encodeURIComponent(id)}`
 const publicPath = token => `/public/surveys/${encodeURIComponent(token)}`
 export const listSurveys = () => surveyManagerClient.get('/surveys', { headers: headers() })

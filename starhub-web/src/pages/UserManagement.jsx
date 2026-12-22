@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 
 import { createUser, deleteUser, listUsers, updateUser, searchArtist } from '../api'
+import { loadErrorMessage } from '../utils/loadErrorMessage'
 
 const USER_GROUPS = [
   { code: 'Investor', name: '资方', role: 'Investor', description: '项目评估、资金缺口与风险核验' },
@@ -15,13 +16,23 @@ function canManageUsers(user) {
   return user?.can_manage_users || user?.group_code === 'root' || user?.account === 'root'
 }
 
+const PAGE_SIZE = 10
+
 export default function UserManagement({ currentUser, creationOnly = false }) {
   const [users, setUsers] = useState([])
+  const [page, setPage] = useState(1)
+  const [changing, setChanging] = useState({})
+  const [statusErrors, setStatusErrors] = useState({})
+  const pages = Math.max(1, Math.ceil(users.length / PAGE_SIZE))
+  const currentPage = Math.min(page, pages)
+  const pageUsers = users.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE)
   const [artists, setArtists] = useState([])
   const [artistStatus, setArtistStatus] = useState('loading')
   const [artistAttempt, setArtistAttempt] = useState(0)
   const [selectedGroup, setSelectedGroup] = useState('B')
   const [status, setStatus] = useState('loading')
+  const [listAttempt, setListAttempt] = useState(0)
+  const [listError, setListError] = useState('')
   const [submitStatus, setSubmitStatus] = useState('idle')
   const [editingUserId, setEditingUserId] = useState(null)
   const [message, setMessage] = useState('')
@@ -68,20 +79,22 @@ export default function UserManagement({ currentUser, creationOnly = false }) {
 
     let active = true
     setStatus('loading')
-    listUsers()
+    setListError('')
+    listUsers(true)
       .then((response) => {
         if (!active) return
-        setUsers(response.data.data || [])
+        if (!Array.isArray(response?.data?.data)) throw new Error('Invalid user list')
+        setUsers(response.data.data)
         setStatus('success')
       })
-      .catch(() => {
-        if (active) setStatus('error')
+      .catch((error) => {
+        if (active) { setStatus('error'); setListError(loadErrorMessage(error, '用户列表')) }
       })
 
     return () => {
       active = false
     }
-  }, [authorized])
+  }, [authorized, listAttempt])
 
   const handleGroupSelect = (groupCode) => {
     setSelectedGroup(groupCode)
@@ -127,6 +140,24 @@ export default function UserManagement({ currentUser, creationOnly = false }) {
   const handleDeleteUser = async (user) => {
     await deleteUser(user.id)
     setUsers((current) => current.filter((item) => item.id !== user.id))
+  }
+
+  const toggleStatus = async (user) => {
+    if (changing[user.id]) return
+    setChanging(previous => ({ ...previous, [user.id]: true }))
+    setStatusErrors(previous => ({ ...previous, [user.id]: '' }))
+    try {
+      const status = user.status === 'active' ? 'disabled' : 'active'
+      const response = await updateUser(user.id, { status })
+      const saved = response.data.data
+      if (saved?.id !== user.id || saved.status !== status) throw new Error('Invalid user status response')
+      setUsers(previous => previous.map(item => item.id === user.id ? { ...item, status: saved.status } : item))
+    } catch (error) {
+      const message = error?.response?.status === 403 ? '当前账号没有修改状态的权限。' : '状态切换失败，请重试。'
+      setStatusErrors(previous => ({ ...previous, [user.id]: message }))
+    } finally {
+      setChanging(previous => ({ ...previous, [user.id]: false }))
+    }
   }
 
   const startEditUser = (user) => {
@@ -187,18 +218,16 @@ export default function UserManagement({ currentUser, creationOnly = false }) {
         </div>
       </section>
 
-      <section className="user-group-grid" aria-label="用户组选择">
+      <section className="user-group-grid" aria-label="用户组说明">
         {USER_GROUPS.map((group) => (
-          <button
-            className={`user-group-card${selectedGroup === group.code ? ' active' : ''}`}
+          <div
+            className="user-group-card"
             key={group.code}
-            onClick={() => handleGroupSelect(group.code)}
-            type="button"
           >
             <span>{group.code}</span>
             <strong>{group.name}</strong>
             <small>{group.description}</small>
-          </button>
+          </div>
         ))}
       </section>
 
@@ -208,7 +237,6 @@ export default function UserManagement({ currentUser, creationOnly = false }) {
             <span className="eyebrow">CREATE USER</span>
             <h3>添加{selectedGroupMeta.name}用户</h3>
           </div>
-          <span className="section-count">{users.length} 个用户</span>
         </div>
         <form className="user-create-form" onSubmit={handleCreateUser}>
           <div className="form-grid">
@@ -228,17 +256,19 @@ export default function UserManagement({ currentUser, creationOnly = false }) {
               <span>手机号</span>
               <input value={form.phone} onChange={(event) => handleFieldChange('phone', event.target.value)} placeholder="用于小程序授权登录绑定" />
             </label>
-            <div className="field">
-              <span>用户组</span>
-              <output aria-label="用户组" className="readonly-field">
-                {selectedGroupMeta.name}
-              </output>
+            <div className="user-group-submit-row">
+              <label className="field">
+                <span>用户组</span>
+                <select value={selectedGroup} onChange={event => handleGroupSelect(event.target.value)}>
+                  {USER_GROUPS.map(group => <option key={group.code} value={group.code}>{group.name}</option>)}
+                </select>
+              </label>
+              <button className="button button-primary" disabled={submitStatus === 'loading'} type="submit">
+                {submitStatus === 'loading' ? '添加中...' : '添加用户'}
+              </button>
             </div>
             {form.group_code === 'Artist' && artistSelector(form.artist_id, value => handleFieldChange('artist_id', value), '关联艺人')}
           </div>
-          <button className="button button-primary" disabled={submitStatus === 'loading'} type="submit">
-            {submitStatus === 'loading' ? '添加中...' : '添加用户'}
-          </button>
         </form>
         {message && <div className={`inline-message ${submitStatus === 'success' ? 'success' : 'error'}`}>{message}</div>}
       </section>
@@ -249,15 +279,24 @@ export default function UserManagement({ currentUser, creationOnly = false }) {
             <span className="eyebrow">USERS</span>
             <h3>全部用户</h3>
           </div>
+          {status === 'success' && <span className="section-count">{users.length} 个用户</span>}
         </div>
         {status === 'loading' && <div className="state-panel">正在加载用户数据...</div>}
-        {status === 'error' && <div className="state-panel error">用户数据暂时不可用</div>}
-        {status === 'success' && users.length === 0 && <div className="state-panel">暂无用户</div>}
+        {status === 'error' && <div className="state-panel error" role="alert">
+          <span>{listError}</span>
+          <button type="button" className="button button-secondary" onClick={() => setListAttempt(value => value + 1)}>重试加载用户</button>
+        </div>}
+        {status === 'success' && users.length === 0 && <div className="state-panel" role="status">暂无记录</div>}
         {status === 'success' && users.length > 0 && (
-          <div className="summary-list">
-            {users.map((user) => (
-              <span className="user-list-row" key={user.id}>
+          <>
+          <div className="users-scroll" tabIndex={0} role="region" aria-label="用户列表">
+            <table className="users-table" aria-label="全部用户"><thead><tr>
+              {['账号', '姓名', '用户组', '手机号', '关联艺人', '状态', ...(!creationOnly ? ['操作'] : [])].map(title => <th key={title} scope="col">{title}</th>)}
+            </tr></thead><tbody>
+            {pageUsers.map((user) => (
+              <tr key={user.id}>
                 {editingUserId === user.id ? (
+                  <td colSpan={7}>
                   <form className="inline-edit-form" onSubmit={(event) => handleUpdateUser(event, user)}>
                     <strong>{user.account}</strong>
                     <label className="field">
@@ -286,28 +325,42 @@ export default function UserManagement({ currentUser, creationOnly = false }) {
                     </div>
                     {editForm.group_code === 'Artist' && artistSelector(editForm.artist_id, value => handleEditFieldChange('artist_id', value), '编辑关联艺人')}
                   </form>
+                  </td>
                 ) : (
                   <>
-                    <div className="user-list-main">
-                      <b>{user.account}</b>
-                      <small>{user.name}</small>
-                      {user.phone ? <small>{user.phone}</small> : <small>未绑定手机号</small>}
-                      {user.group_code === 'Artist' && <small>{user.artist_id ? `关联艺人：${artists.find(a => a.id === user.artist_id)?.name || `ID ${user.artist_id}`}` : '艺人资料未关联'}</small>}
-                    </div>
-                    <strong className="user-group-code">{user.group_code}</strong>
-                    {!creationOnly && <div className="inline-actions user-row-actions">
+                    <th scope="row">{user.account}</th><td>{user.name || '—'}</td>
+                    <td>{user.group_code === 'root' ? '管理员' : USER_GROUPS.find(g => g.code === user.group_code)?.name || user.group_code || '—'}</td>
+                    <td>{user.phone || '未绑定手机号'}</td>
+                    <td>{user.group_code !== 'Artist' ? '—' : user.artist_id ? artists.find(a => a.id === user.artist_id)?.name || `ID ${user.artist_id}` : '艺人资料未关联'}</td>
+                    <td><div className="account-status">
+                      <span>{({active: '已启用', disabled: '已停用', inactive: '已停用'})[user.status] || user.status || '—'}</span>
+                      {['active', 'disabled', 'inactive'].includes(user.status) && user.account !== 'root' && user.group_code !== 'root' && user.id !== currentUser.id && (
+                        <button type="button" className="button button-secondary" disabled={changing[user.id]} onClick={() => toggleStatus(user)}
+                          aria-label={`${user.status === 'active' ? '停用' : '启用'} ${user.account}`}>
+                          {changing[user.id] ? '处理中…' : user.status === 'active' ? '停用' : '启用'}
+                        </button>
+                      )}
+                    </div>{statusErrors[user.id] && <small role="alert">{statusErrors[user.id]}</small>}</td>
+                    {!creationOnly && <td className="users-actions"><div className="inline-actions user-row-actions">
                       <button className="button button-secondary" type="button" onClick={() => startEditUser(user)}>
                         修改
                       </button>
                       <button className="button button-secondary" type="button" onClick={() => handleDeleteUser(user)}>
                         删除
                       </button>
-                    </div>}
+                    </div></td>}
                   </>
                 )}
-              </span>
+              </tr>
             ))}
+            </tbody></table>
           </div>
+          <nav className="users-pagination" aria-label="用户列表分页">
+            <span aria-live="polite">第 {currentPage} / {pages} 页</span>
+            <button type="button" className="button button-secondary" disabled={currentPage === 1} onClick={() => setPage(currentPage - 1)}>上一页</button>
+            <button type="button" className="button button-secondary" disabled={currentPage === pages} onClick={() => setPage(currentPage + 1)}>下一页</button>
+          </nav>
+          </>
         )}
       </section>
     </div>

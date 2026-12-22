@@ -34,6 +34,7 @@ def live(monkeypatch):
     monkeypatch.setattr(live_reads, "validate_public_host", lambda url: None)
     monkeypatch.setenv("DATA_CONNECTOR_SECRET_VENUE", "private-key")
     monkeypatch.setenv("LLAMA_SERVER_URL", "")
+    monkeypatch.setenv("LLM_PROVIDER", "llama-server")
     yield client, sessions, headers, ids
     app_module.app.dependency_overrides.clear()
 
@@ -69,6 +70,44 @@ def test_agent_lists_only_authorized_sources_and_reads_api_into_pending_evidence
         assert evidence.status == "needs_review"
         assert evidence.meta["captured_at"] and evidence.meta["content_hash"]
         assert "never-show" not in str(evidence.meta)
+
+
+def test_local_activity_is_independent_and_does_not_follow_an_old_schedule(live):
+    from datetime import date
+    from app.services.public_collection import LOCAL_ACTIVITY, plan_daily_collection
+
+    client, sessions, headers, (pid, _, _) = live
+    with sessions() as db:
+        project = db.get(Project, pid)
+        project.schedule = "2026-12-28"
+        project.venue = "测试场馆"
+        db.add(DataSource(tenant_id=project.tenant_id, name="公开搜索", source_kind="api",
+                          connector_key="baidu_search", status="active"))
+        db.flush()
+        jobs = plan_daily_collection(db, project, date(2026, 12, 21))
+        job = next(item for item in jobs if item.purpose == LOCAL_ACTIVITY)
+        assert job.parameters["allowed_domains"] == ["gov.cn"]
+        assert "测试场馆 2026-12-28" in job.query
+        assert plan_daily_collection(db, project, date(2026, 12, 21)) == []
+        evidence = Evidence(project_id=pid, name="公告候选", file_url="", meta={"references": [
+            {"source_url": "https://www.hangzhou.gov.cn/notice", "title": "交通管制公告"},
+            {"source_url": "https://www.hangzhou.gov.cn.example.org/notice", "title": "未经核实"},
+        ]})
+        db.add(evidence)
+        db.flush()
+        job.status = "completed"
+        job.result = {"evidence_id": evidence.id}
+        db.commit()
+    reply = client.post("/agent/chat", headers=headers, json={"project_id": pid, "message": "档期风险"}).json()["data"]
+    activity = reply["local_public_activity"]
+    assert activity["status"] == "needs_review"
+    assert [item["title"] for item in activity["references"]] == ["交通管制公告"]
+    assert "是否涉及项目须核对" in reply["answer"]
+    with sessions() as db:
+        db.get(Project, pid).schedule = "2026-12-29"
+        db.commit()
+    reply = client.post("/agent/chat", headers=headers, json={"project_id": pid, "message": "档期风险"}).json()["data"]
+    assert reply["local_public_activity"]["status"] == "unchecked"
 
 
 def test_mcp_uses_handshake_session_tool_catalog_and_real_call(live, monkeypatch):

@@ -10,7 +10,7 @@ const stateMessages = {
   paused: '问卷已暂停收集，请稍后重试。',
   closed: '问卷已结束，不再接收新的答卷。',
   archived: '问卷已归档，停止公开填写。',
-  unavailable: '问卷暂不可用，请联系收集方。',
+  unavailable: '当前问卷未开放填写，请联系收集方。',
 }
 export default function PublicSurvey() {
   const { token } = useParams()
@@ -42,7 +42,7 @@ export default function PublicSurvey() {
     try {
       const data = responseData(await getPublicSurvey(token))
       if (request !== readSequence.current || !mounted.current) return
-      if (!Array.isArray(data.questions) || (data.collection_state === 'open' && !data.version)) throw new Error('问卷内容暂不可用，请稍后重试。')
+      if (!Array.isArray(data.questions) || (data.collection_state === 'open' && !data.version)) throw new Error('问卷内容加载不完整，请重试。')
       const previous = currentSurvey.current
       setAnswers(current => previous ? migrateAnswers(previous.questions, data.questions, current) : current)
       if (previous && previous.version !== data.version) setNotice('问卷版本已更新，已保留兼容答案，请重新检查题目。')
@@ -212,7 +212,7 @@ export default function PublicSurvey() {
               · 剩余 {identity.remaining} 次</p> : survey.phone_mode === 'self' ?
               <button type="button" disabled={busy || !consent || !open || !!pending} onClick={() => phoneAction('identify')}>确认手机号</button>
               : <div>
-                {!survey.sms_configured && <p className="survey-error">短信服务暂不可用，请稍后重试；当前答案已保留。</p>}
+                {!survey.sms_configured && <p className="survey-error">短信验证尚未配置，请联系问卷收集方；当前答案已保留。</p>}
                 <button type="button" disabled={busy || !consent || !open || !!pending || !survey.sms_configured || retryAfter > 0}
                   onClick={() => phoneAction('send')}>{retryAfter > 0 ? `${retryAfter} 秒后重发` : '发送验证码'}</button>
                 {challenge && <div className="survey-sms-fields"><label>短信验证码<input inputMode="numeric" autoComplete="one-time-code"

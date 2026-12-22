@@ -34,6 +34,7 @@ it.each([false, true])('opens a public survey outside login guard, logged in: %s
 
 it.each(['/operations/surveys', '/operations/surveys/17'])('routes B survey management at %s', async path => {
   localStorage.setItem('starhub-login', 'true')
+  localStorage.setItem('starhub-token', 'survey-session')
   localStorage.setItem('starhub-user', JSON.stringify({ id: 2, group_code: 'B', name: '主办方' }))
   window.history.replaceState({}, '', path)
   render(<BrowserRouter><App /></BrowserRouter>)

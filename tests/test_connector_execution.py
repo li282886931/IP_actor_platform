@@ -62,6 +62,48 @@ def create_job(client, project, source, parameters=None):
     }).json()["data"]
 
 
+@pytest.mark.parametrize("connector_key,adapter", [
+    ("weibo_topic_search", "app.integrations.weibo_api.search_topics"),
+    ("douyin_bing_search", "app.integrations.douyin_mcp.fetch_bing_search"),
+])
+def test_application_credential_connectors_execute_without_source_secret(
+    execution_api, monkeypatch, connector_key, adapter,
+):
+    client, sessions, project = execution_api
+    source = create_source(client, project, connector_key, credential_ref="")
+    calls = []
+
+    def fetch(parameters):
+        calls.append(parameters)
+        return {
+            "asset_type": "search_results",
+            "source_uri": "https://api.weibo.com/2/search/topics.json",
+            "operation": "topic_search",
+            "raw_payload": {"topics": [{"id": "1", "name": "演唱会"}]},
+            "records": [],
+        }
+
+    monkeypatch.setattr(adapter, fetch)
+    job = create_job(client, project, source, {"keywords": "演唱会"})
+    response = client.post(f"/external-data/jobs/{job['id']}/run")
+    assert response.status_code == 200
+    assert response.json()["data"]["status"] == "completed"
+    assert len(calls) == 1
+    with sessions() as db:
+        assert db.query(Evidence).filter_by(project_id=project["id"]).one().status == "needs_review"
+
+
+@pytest.mark.parametrize("status", ["disabled", "configured"])
+def test_weibo_execution_block_reason_retains_source_state_checks(status):
+    from types import SimpleNamespace
+
+    reason = connector_runtime.execution_block_reason(
+        SimpleNamespace(connector_key="weibo_topic_search", status=status),
+        None, {},
+    )
+    assert reason
+
+
 @pytest.mark.parametrize("connector_key", ["agent_api", "custom_rest_api"])
 def test_active_rest_connectors_call_real_adapter_and_write_idempotently(
     execution_api, monkeypatch, connector_key,
@@ -338,3 +380,78 @@ def test_execution_without_project_is_blocked_before_network(
         "reason": "Project is required",
         "network_called": False,
     }
+
+
+def test_baidu_search_task_writes_reviewable_results_idempotently(execution_api, monkeypatch):
+    client, sessions, project = execution_api
+    source = create_source(client, project, "baidu_search")
+    monkeypatch.setenv("DATA_CONNECTOR_SECRET_BAIDU_SEARCH_PROD", "private-token")
+    calls = []
+    def request(method, url, **kwargs):
+        calls.append(kwargs["json"])
+        return {"request_id": str(len(calls)), "references": [
+            {"url": "https://news.example.org/show", "title": "苏州演后报道",
+             "content": "公开演出资料", "date": "2025-01-01"},
+        ]}, {}
+    monkeypatch.setattr("app.integrations.live_reads.request_json", request)
+    ids = []
+    for _ in range(2):
+        job = create_job(client, project, source, {"query": "新白娘子传奇 苏州 演唱会"})
+        response = client.post(f"/external-data/jobs/{job['id']}/run")
+        assert response.status_code == 200
+        result = response.json()["data"]
+        assert result["status"] == "completed"
+        ids.append(result["result"]["asset"]["id"])
+    assert ids[0] == ids[1]
+    assert calls[0]["messages"][0]["content"] == "新白娘子传奇 苏州 演唱会"
+    with sessions() as db:
+        assert db.query(DataAsset).filter_by(data_source_id=source["id"]).count() == 1
+        record = db.query(DataRecord).one()
+        assert record.record_status == "needs_review"
+        assert record.value_json["captured_at"]
+        assert record.lineage["source_url"] == "https://news.example.org/show"
+        assert db.query(Evidence).filter_by(project_id=project["id"]).one().status == "needs_review"
+
+
+@pytest.mark.parametrize("case", ["missing_key", "denied", "empty"])
+def test_baidu_search_task_failure_and_empty_boundaries(execution_api, monkeypatch, case):
+    client, sessions, project = execution_api
+    source = create_source(client, project, "baidu_search")
+    monkeypatch.delenv("DATA_CONNECTOR_SECRET_BAIDU_SEARCH_PROD", raising=False)
+    if case != "missing_key":
+        monkeypatch.setenv("DATA_CONNECTOR_SECRET_BAIDU_SEARCH_PROD", "private-token")
+    def request(*args, **kwargs):
+        if case == "missing_key":
+            pytest.fail("network must not be called")
+        if case == "denied":
+            raise ValueError("private-token rejected")
+        return {"references": []}, {}
+    monkeypatch.setattr("app.integrations.live_reads.request_json", request)
+    job = create_job(client, project, source)
+    result = client.post(f"/external-data/jobs/{job['id']}/run").json()["data"]
+    assert result["status"] == {"missing_key": "blocked", "denied": "failed",
+                               "empty": "completed"}[case]
+    assert "private-token" not in str(result)
+    if case == "empty":
+        assert result["result"]["item_count"] == 0
+    with sessions() as db:
+        assert db.query(DataRecord).count() == 0
+        if case != "empty":
+            assert db.query(DataAsset).count() == 0
+
+
+def test_baidu_overlapping_result_batches_do_not_duplicate_records(execution_api, monkeypatch):
+    client, sessions, project = execution_api
+    source = create_source(client, project, "baidu_search")
+    monkeypatch.setenv("DATA_CONNECTOR_SECRET_BAIDU_SEARCH_PROD", "private-token")
+    batches = iter([
+        [{"url": "https://news.example.org/a"}, {"url": "https://news.example.org/b"}],
+        [{"url": "https://news.example.org/b"}, {"url": "https://news.example.org/c"}],
+    ])
+    monkeypatch.setattr("app.integrations.live_reads.request_json",
+                        lambda *a, **k: ({"references": next(batches)}, {}))
+    for query in ["苏州演出", "苏州演后"]:
+        job = create_job(client, project, source, {"query": query})
+        assert client.post(f"/external-data/jobs/{job['id']}/run").json()["data"]["status"] == "completed"
+    with sessions() as db:
+        assert db.query(DataRecord).count() == 3

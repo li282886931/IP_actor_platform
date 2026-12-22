@@ -1,5 +1,5 @@
 import { beforeEach, expect, it, vi } from 'vitest'
-const client = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }))
+const client = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), interceptors: { request: {use:vi.fn()}, response: {use:vi.fn()} } }))
 vi.mock('axios', () => ({ default: { create: () => client } }))
 import { collaborationMutation, getCollaboration, getCollaborationHistory } from './collaborationApi'
 beforeEach(() => { localStorage.clear(); vi.clearAllMocks() })

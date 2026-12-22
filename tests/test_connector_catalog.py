@@ -13,7 +13,8 @@ from app.services.connector_registry import seed_connector_definitions
 EXPECTED_KEYS = {
     "agent_api", "mcp_web", "organizer_files", "spreadsheet_evidence",
     "custom_rest_api", "custom_mcp", "custom_skill",
-    "amap", "baidu_maps", "tencent_lbs", "venue_official_api",
+    "douyin_bing_search", "weibo_topic_search",
+    "amap", "baidu_maps", "baidu_search", "volcengine_search", "tencent_lbs", "venue_official_api",
     "city_culture_tourism_api", "city_transport_api", "hotel_market_api",
     "qweather", "qweather_warning", "cma_weather", "venue_iot",
     "artist_agency_api", "weibo_open", "douyin_open", "xiaohongshu_business",
@@ -69,7 +70,7 @@ def test_connector_definition_and_registration_columns_exist():
 
 def test_builtin_catalog_is_complete_and_safe():
     assert {item["key"] for item in BUILTIN_CONNECTORS} == EXPECTED_KEYS
-    assert len(BUILTIN_CONNECTORS) == len(EXPECTED_KEYS) == 61
+    assert len(BUILTIN_CONNECTORS) == len(EXPECTED_KEYS) == 65
     assert all(item["source_kind"] in {"api", "mcp", "skill", "file"}
                for item in BUILTIN_CONNECTORS)
     assert all(item["availability"] in {
@@ -105,10 +106,10 @@ def test_seed_is_idempotent_and_backfills_legacy_sources_without_overwriting():
         seed_connector_definitions(db)
         db.refresh(source)
 
-        assert first_count == 61
+        assert first_count == 65
         assert db.query(ConnectorDefinition).filter(
             ConnectorDefinition.builtin == 1,
-        ).count() == 61
+        ).count() == 65
         assert source.definition_id == definition_id
         assert source.credential_ref == "AMAP_PROD"
         assert source.scope_config == {"project_ids": [9]}

@@ -58,3 +58,17 @@ def test_web_image_normalizes_lockfile_before_installing_dependencies():
     dockerfile = (ROOT / "Dockerfile.web").read_text()
     assert "COPY deploy/normalize-npm-lock.cjs" in dockerfile
     assert dockerfile.index("node /tmp/normalize-npm-lock.cjs") < dockerfile.index("npm ci")
+
+
+def test_docker_context_keeps_shared_domain_and_runtime_report_templates():
+    from pathlib import PurePosixPath
+
+    web = (ROOT / "Dockerfile.web").read_text()
+    workdir = PurePosixPath(next(line.split()[1] for line in web.splitlines() if line.startswith("WORKDIR ")))
+    shared = "ip_actor_uniapp_x/services/domain.js"
+    assert (ROOT / shared).is_file()
+    assert f"COPY {shared} ../{shared}" in web
+    assert f"COPY --from=build {workdir / 'dist'}" in web
+    ignore = (ROOT / ".dockerignore").read_text()
+    for extension in ("docx", "xlsx"):
+        assert ignore.index(f"**/*.{extension}") < ignore.index(f"!app/documents/templates/R*.{extension}")

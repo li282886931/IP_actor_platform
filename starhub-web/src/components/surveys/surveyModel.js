@@ -102,6 +102,7 @@ export const responseData = response => {
   return response.data.data
 }
 export const errorMessage = (error, fallback = '请求未完成，请重试。') => {
+  if (error?.userMessage) return error.userMessage
   const detail = error?.response?.data?.detail
   return typeof detail === 'string' ? detail : error?.message || fallback
 }

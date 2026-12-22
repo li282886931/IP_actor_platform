@@ -1,5 +1,6 @@
 """Allowlisted, bounded connector connection tests."""
 import requests
+from datetime import datetime, timezone
 
 from app.datasets.connector_catalog import BUILTIN_SKILL_KEYS
 from app.integrations import douyin_mcp, live_reads, weibo_api
@@ -29,12 +30,12 @@ def _skill_runner_key(source, definition):
 
 
 def execution_block_reason(source, definition, parameters):
-    if source.connector_key in {"douyin_bing_search", "weibo_topic_search"}:
-        return ""
     if source.status == "disabled":
         return "Data source is disabled"
     if source.status != "active":
         return "Data source is not active"
+    if source.connector_key in {"douyin_bing_search", "weibo_topic_search"}:
+        return ""
     if source.source_kind == "skill":
         if SKILL_RUNNER_REGISTRY.get(_skill_runner_key(source, definition)) is None:
             return "Skill runner is not registered"
@@ -150,6 +151,32 @@ def _readonly_api_connection(source, definition, credential):
     return _result(True, "connected", "连接测试通过", definition.capabilities)
 
 
+def _baidu_search_connection(source, definition, credential):
+    from app.integrations.baidu_search import fetch_baidu_search
+    try:
+        fetch_baidu_search(credential, {"query": "演出场馆", "top_k": 1})
+    except (requests.RequestException, ValueError, TypeError):
+        return _result(False, "connection_failed", "百度搜索连接测试失败")
+    return _result(True, "connected", "连接测试通过", ["search", "read"])
+
+
+def _volcengine_search_connection(source, definition, credential):
+    from app.integrations.volcengine_search import fetch_volcengine_search
+    if not (source.scope_config or {}).get("model"):
+        return _result(False, "model_missing", "请配置已开通联网搜索的火山方舟模型")
+    try:
+        fetch_volcengine_search(credential, {
+            **(source.scope_config or {}), "query": (
+                f"搜索{datetime.now(timezone.utc):%Y年%m月}北京演唱会的公开信息，"
+                "只返回一条结果的演出名称、日期和来源URL。"
+            ),
+            "top_k": 1, "max_keyword": 1, "max_tool_calls": 1,
+        })
+    except (requests.RequestException, ValueError, TypeError):
+        return _result(False, "connection_failed", "火山搜索连接测试失败，请核对模型和联网组件权限")
+    return _result(True, "connected", "连接测试通过", ["search", "read"])
+
+
 def _readonly_mcp_connection(source, definition, credential):
     config = source.scope_config or {}
     endpoint = config.get("endpoint", "")
@@ -241,6 +268,8 @@ ADAPTER_REGISTRY = {
     "weibo_topic_search": _weibo_connection,
     "amap": _amap_connection,
     "qweather": _qweather_connection,
+    "baidu_search": _baidu_search_connection,
+    "volcengine_search": _volcengine_search_connection,
     "agent_api": _readonly_api_connection,
     "mcp_web": _readonly_mcp_connection,
     "organizer_files": _file_connection,

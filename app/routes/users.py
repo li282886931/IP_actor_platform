@@ -12,6 +12,7 @@ from app.services import get_or_create_default_context
 from app.services import hash_password
 from app.services import resolve_request_context
 from app.services import serialize_user
+from app.services.auth import DEFAULT_USERS
 from fastapi import APIRouter
 from fastapi import Depends
 from fastapi import HTTPException
@@ -21,6 +22,11 @@ from typing import Optional
 
 
 router = APIRouter()
+
+# Built-in role fixtures and accounts used by local browser acceptance checks.
+MANAGEMENT_HIDDEN_ACCOUNTS = {
+    item['account'] for item in DEFAULT_USERS if item['account'] != 'root'
+} | {'local_ui_host', 'b_other', 'c_other'}
 
 def validate_artist_binding(db, group_code, artist_id):
     if artist_id is None:
@@ -45,7 +51,15 @@ def list_user_groups(db: Session = Depends(get_db)):
     ])
 
 @router.get('/users')
-def list_users(db: Session = Depends(get_db)):
+def list_users(db: Session = Depends(get_db), include_inactive: bool = False,
+               authorization: Optional[str] = Header(default=None),
+               x_tenant_id: Optional[str] = Header(default=None)):
+    if include_inactive:
+        ctx = resolve_request_context(db, authorization=authorization or '', tenant_header=x_tenant_id)
+        if ctx.user.group_code != 'root':
+            raise HTTPException(status_code=403, detail='Administrator access required')
+        users = db.query(User).filter(User.account.notin_(MANAGEMENT_HIDDEN_ACCOUNTS)).order_by(User.id)
+        return json_ok([serialize_user(user) for user in users])
     get_or_create_default_context(db)
     users = db.query(User).filter(User.status == 'active').order_by(User.id.asc()).all()
     return json_ok([serialize_user(user) for user in users])
@@ -85,6 +99,12 @@ def update_user(user_id: int, payload: UserUpdateIn, db: Session = Depends(get_d
     if not user:
         raise HTTPException(status_code=404, detail='User not found')
     next_group = payload.group_code if payload.group_code is not None else user.group_code
+    if payload.status is not None:
+        ctx = resolve_request_context(db, authorization=authorization or '')
+        if ctx.user.group_code != 'root':
+            raise HTTPException(status_code=403, detail='Administrator access required')
+        if payload.status != 'active' and (user.account == 'root' or user.group_code == 'root' or user.id == ctx.user.id):
+            raise HTTPException(status_code=400, detail='Administrator account cannot be disabled')
     if user.artist_id is not None or next_group == 'Artist' or 'artist_id' in payload.model_fields_set:
         require_binding_admin(db, authorization)
     if 'artist_id' in payload.model_fields_set:

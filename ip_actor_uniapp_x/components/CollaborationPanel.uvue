@@ -1,0 +1,34 @@
+<template>
+  <view class="pen-glass">
+    <text class="pen-label">角色协作</text><text class="pen-muted">私有草稿保存后再发送，双方均需项目职责授权。</text>
+    <text v-if="error" class="pen-error">{{ error }}</text><button v-if="error" class="pen-secondary" @tap="load">重试</button>
+    <template v-if="context">
+      <view v-for="item in context.items" :key="item.id" class="pen-field"><text class="pen-label">{{ item.title }}</text><text class="pen-muted">{{ item.status }} · {{ item.payload.instructions || item.payload.conditions || item.payload.materials || '' }}</text><button v-if="item.status === 'draft' && item.owner_id === user.id" class="pen-secondary" :disabled="busy" @tap="share(item)">发送事项</button></view>
+      <view class="pen-actions"><button v-for="kind in kinds" :key="kind" class="pen-small pen-secondary" @tap="form = {kind, title: '', project_id: projectId}">{{ form.kind === kind ? '✓ ' : '' }}{{ kindNames[kind] }}</button></view>
+      <input class="pen-input" v-model="form.title" placeholder="事项标题" />
+      <view v-if="form.kind !== 'profile_change'"><text class="pen-label">授权项目</text><button v-for="project in context.projects" :key="project.id" class="pen-secondary" @tap="form.project_id = project.id">{{ Number(form.project_id) === project.id ? '✓ ' : '' }}{{ project.name }}</button></view>
+      <text class="pen-label">处理人</text><button v-for="member in members" :key="member.id" class="pen-secondary" @tap="form.recipient_id = member.id">{{ form.recipient_id === member.id ? '✓ ' : '' }}{{ member.name }}</button><text v-if="!members.length" class="pen-muted">暂无记录</text>
+      <view v-if="form.kind === 'investment'"><text class="pen-label">测算版本</text><button v-for="version in versions" :key="version.id" class="pen-secondary" @tap="form.version_id = version.id">{{ form.version_id === version.id ? '✓ ' : '' }}V{{ version.version_no }}</button></view>
+      <view v-for="key in fields[form.kind]" :key="key" class="pen-field"><text class="pen-label">{{ labels[key] }}</text><input class="pen-input" v-model="form[key]" :placeholder="key.includes('date') || ['start','end','recorded_at'].includes(key) ? 'YYYY-MM-DD 或完整日期时间' : '填写真实资料'" /></view>
+      <button class="pen-primary" :disabled="busy" @tap="save">保存协作草稿</button>
+      <text v-if="message" class="pen-muted">{{ message }}</text>
+    </template>
+  </view>
+</template>
+<script setup lang="uts">
+import { ref, computed, onMounted } from 'vue'
+import { request, session } from '../services/request.js'
+import { roleKinds,kindNames,recipients,fields,labels,collaborationBody } from '../services/collaboration.js'
+const props=defineProps({prefix:{type:String,required:true},projectId:{type:Number,default:0}})
+const user=session().user, kinds=roleKinds[props.prefix] || []
+const context=ref<any>(null),form=ref<any>({kind:kinds[0],title:'',project_id:props.projectId}),busy=ref(false),error=ref(''),message=ref('')
+const members=computed(()=>context.value?.members?.filter(m=>m.id!==user.id && (recipients[form.value.kind] || []).includes(m.group_code)) || [])
+const versions=computed(()=>context.value?.projects?.find(p=>p.id===Number(form.value.project_id))?.versions || [])
+let attempt:any=null
+function errorText(e:unknown){return e instanceof Error?e.message:'加载失败，请重试'}
+async function load(){error.value='';try{context.value=await request('/collaboration')}catch(e:unknown){error.value=errorText(e)}}
+async function mutate(path,body){if(busy.value)return;busy.value=true;error.value='';try{const signature=JSON.stringify([path,body]);if(attempt?.signature!==signature)attempt={signature,key:'uni-'+Date.now()+'-'+Math.random().toString(36).slice(2)};await request('/collaboration/'+path,'POST',{...body,request_key:attempt.key});attempt=null;message.value='协作记录已保存。';await load()}catch(e:unknown){error.value=errorText(e)}finally{busy.value=false}}
+async function save(){try{await mutate('items',collaborationBody(props.prefix,form.value,context.value,user))}catch(e:unknown){error.value=errorText(e)}}
+async function share(item){await mutate('items/'+item.id+'/actions',{action:'share',revision:item.revision})}
+onMounted(load)
+</script>

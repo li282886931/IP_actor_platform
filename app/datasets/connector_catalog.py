@@ -41,6 +41,20 @@ _MCP_FIELDS = [
 ]
 
 BUILTIN_CONNECTORS = [
+    _definition("volcengine_search", "火山演唱会公开资料搜索", "api", "general", "available",
+                auth_type="bearer", adapter_key="volcengine_search",
+                capabilities=["search", "read"], fields=[
+                    {"name": "operation", "type": "select", "required": True,
+                     "options": ["web_search"], "default": "web_search"},
+                    {"name": "model", "type": "text", "required": True},
+                ], description="通过火山方舟联网搜索演唱会公告、票档与演后报道，引用资料须人工核验。"),
+    _definition("baidu_search", "百度公开资料搜索", "api", "general", "available",
+                auth_type="bearer", adapter_key="baidu_search",
+                capabilities=["search", "read"], fields=[{
+                    "name": "operation", "type": "select", "required": True,
+                    "options": ["web_search"], "default": "web_search",
+                }],
+                description="通过百度千帆搜索公开演出资料，结果须人工核验。"),
     _definition("agent_api", "通用只读 API", "api", "general", "available",
                 auth_type="bearer", adapter_key="agent_api", fields=_ENDPOINT_FIELDS),
     _definition("mcp_web", "只读网页 MCP", "mcp", "general", "available",

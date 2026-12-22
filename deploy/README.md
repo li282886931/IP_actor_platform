@@ -54,6 +54,17 @@ MySQL 默认 8.0，与项目现有数据库版本保持一致，使用 utf8mb4�
 
 网页镜像构建前会将锁文件中的 `bnpm.byted.org` 和 `registry.npmjs.org` 下载地址切换至 `NPM_REGISTRY`，保留版本、完整性校验及其他来源地址，避免公网服务器尝试访问内网包源。仓库原锁文件不改写。
 
+## 公开资料定期采集
+
+`public-collection-worker` 单实例运行，等待后端完成 MySQL 初始化。已配置的百度搜索可按项目城市、场馆和演出日期定期查找 `gov.cn` 公告，为演唱会分析提供待核验来源。未找到公告不能排除临时安排；候选公告也不能直接判断冲突。
+
+艺人库须先配置可追溯的榜单。在挂载存储中放置榜单 JSON，设置 `ARTIST_RANKING_SNAPSHOT` 为容器内路径（例如 `/app/storage/artist-rankings/current.json`），并将 `ARTIST_PUBLIC_SEARCH_CREDENTIAL_REF` 设置为已有百度凭据引用名。文件由榜单数据源定期生成，通过原子替换更新；项目尚未自带榜单提供方。
+
+- 顶层字段：`as_of`（YYYY-MM-DD）、`sources`、`entries`。来源按 `solo`、`band`、`group` 提供 `url`（HTTPS）和 `methodology`（覆盖范围与排名口径）。
+- 每条入榜记录提供 `key`（稳定唯一 ID）、`kind`、`name` 和连续的 `rank`；现有艺人重名须显式指定 `artist_id`。三类上限分别为 1000、500、200。只导入来源能支持的名次；下一份快照应包含仍需保留的全部榜单成员。
+- 默认每天最多执行 30 次艺人搜索，参考刷新间隔 60 天。首轮 1700 个对象至少需 57 天，搜索失败或额度不足会延长时间；其他项目采集也可能消耗同一凭据额度。
+- 正文仅使用公开来源摘要，按艺人及原始链接去重，保留每人最近最多 50 条来源。保留发布日期、采集时间和待核验状态；资料不足不会自动填写粉丝、销量或风险评分。
+
 ## AI、网页读取与微信
 
 编辑 `deployment.env`：
@@ -108,6 +119,18 @@ docker compose --env-file deployment.env up -d --build backend
 容器，再在当前空间注册连接器、执行连接测试并由管理员启用。
 
 实时来源还需配置空间、项目、角色、只读工具和 endpoint，并配置项目职责授权。环境变量不会自动创建来源记录或代表第三方已接通。`contract_required`、`adapter_required` 和 `runner_required` 目录项不会因为填写任意密钥而变为可测试或可启用。
+
+## 和风天气
+
+在 `deployment.connectors.env` 配置 `DATA_CONNECTOR_SECRET_QWEATHER_PROD` 和
+`QWEATHER_API_HOST`（和风控制台设置中的专属域名，如 `账号域名.yun.qweatherapi.com`）。
+该文件权限保持 `0600`，仅注入后端；修改后重新创建后端容器。连接器使用
+`X-QW-Api-Key` 请求头调用 `/v7/weather/3d`，密钥不进入 URL、数据库或前端。
+旧的 `devapi.qweather.com` 公共域名不再使用；缺少或无效 Host 时停止发送请求。
+数据源凭据引用使用 `QWEATHER_PROD`，每日预报查询需传入城市 location 编号。
+天气预警及长期演出日期预测不属于此三日预报接口；预报保留来源与更新时间，供人工核验。
+`BACKEND_IMAGE` 可单独指定后端镜像，网页继续沿用 `IMAGE_TAG`。
+全量源码重新构建发布时，应清空该覆盖值或更新为新构建的后端镜像。
 
 ## 问卷配置与上线边界
 

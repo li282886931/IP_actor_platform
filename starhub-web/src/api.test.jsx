@@ -2,6 +2,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import API, { agentChat, listAgentSources, generateAI, generateAIStream, getInvestorWorkspace, getArtistWorkspace, getAdminWorkspace, getBusinessWorkspace, getBrandWorkspace, getGovernmentWorkspace, getAudienceWorkspace, mockOrder, createUser, updateUser } from './api'
 import { createProject, createProjectVersion, calculateFinance, calculateShow } from './api'
 import { generateAIImage, getAIImage } from './api'
+import { downloadReportFile } from './api'
 import { getAudienceDemand, submitAudienceDemand } from './api'
 import {
   activateDataSourceRegistration,
@@ -32,6 +33,48 @@ afterEach(() => {
   localStorage.clear()
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
+})
+
+it('downloads a report through the authenticated API client as a blob', async () => {
+  const get = vi.spyOn(API, 'get').mockResolvedValue({ data: new Blob(['report']) })
+  await downloadReportFile(17)
+  expect(get).toHaveBeenCalledWith('/reports/files/17', { responseType: 'blob' })
+})
+
+it('expires a rejected authenticated request but preserves a new account and normal login errors', async () => {
+  const adapter=config=>Promise.reject({config,response:{status:401}})
+  localStorage.setItem('starhub-token','expired');localStorage.setItem('starhub-user','{}');localStorage.setItem('starhub-login','true')
+  await expect(API.get('/connector-definitions',{headers:{Authorization:'Bearer expired'},adapter})).rejects.toMatchObject({response:{status:401}})
+  expect(localStorage.getItem('starhub-token')).toBeNull()
+  expect(localStorage.getItem('starhub-login')).toBe('false')
+  localStorage.setItem('starhub-token','expired')
+  let reject, started
+  const ready=new Promise(resolve=>{started=resolve})
+  const late=API.get('/connector-definitions',{adapter:config=>new Promise((_,r)=>{reject=()=>r({config,response:{status:401}});started()})})
+  const lateCheck=expect(late).rejects.toMatchObject({response:{status:401}})
+  await ready
+  localStorage.setItem('starhub-token','new-session'); reject(); await lateCheck
+  expect(localStorage.getItem('starhub-token')).toBe('new-session')
+  await expect(API.post('/auth/web-login',{}, {adapter})).rejects.toMatchObject({response:{status:401}})
+  expect(localStorage.getItem('starhub-token')).toBe('new-session')
+})
+
+it('handles an SSE 401 through the same session recovery as other requests',async()=>{
+  localStorage.setItem('starhub-token','expired');localStorage.setItem('starhub-tenant','{"id":7}');localStorage.setItem('starhub-login','true')
+  vi.stubGlobal('fetch',vi.fn().mockResolvedValue({ok:false,status:401,json:async()=>({detail:'Invalid session token'})}))
+  await expect(generateAIStream({type:'poster'})).rejects.toMatchObject({response:{status:401},message:'登录已失效，请重新登录。'})
+  expect(localStorage.getItem('starhub-token')).toBeNull()
+  expect(localStorage.getItem('starhub-login')).toBe('false')
+})
+
+it('bounds a stalled SSE request and reports its timeout',async()=>{
+  vi.useFakeTimers()
+  vi.stubGlobal('fetch',vi.fn((_,options)=>new Promise((resolve,reject)=>{options.signal.addEventListener('abort',()=>reject(new DOMException('Aborted','AbortError')))})))
+  try {
+    const result=generateAIStream({type:'poster'})
+    const check=expect(result).rejects.toMatchObject({name:'AbortError',message:'请求超时，请重试。'})
+    await vi.advanceTimersByTimeAsync(300000);await check
+  } finally {vi.useRealTimers()}
 })
 
 it('queries and updates audience intent using the current account and space', async () => {

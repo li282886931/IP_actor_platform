@@ -2,12 +2,49 @@ import { useState } from 'react'
 
 import { searchArtist } from '../api'
 
+const rankingNames = { solo: '个人艺人', band: '乐队', group: '音乐组合' }
+
+function sourceLink(value) {
+  try {
+    const url = new URL(value)
+    return ['https:', 'http:'].includes(url.protocol) && !url.username && !url.password ? url.href : null
+  } catch { return null }
+}
+
+function PublicArtistSources({ profile }) {
+  const ranking = profile?.public_ranking
+  const references = profile?.public_references || []
+  const update = profile?.public_collection
+  if (!ranking && !references.length && !update) return null
+  const rankingUrl = sourceLink(ranking?.source_url)
+  return <article className="panel">
+    <h3>公开榜单与资料</h3>
+    {ranking && <p>{rankingNames[ranking.kind]} · 第 {ranking.rank} 名 · 榜单日期 {ranking.as_of} · 待核验
+      {rankingUrl && <> · <a href={rankingUrl} target="_blank" rel="noreferrer">原始榜单</a></>}
+    </p>}
+    {ranking?.methodology && <p>{ranking.methodology}</p>}
+    {update && <p>最近检索：{update.checked_on} · 本次匹配 {update.matched_sources} 个来源</p>}
+    {references.length ? <details>
+      <summary>查看 {references.length} 条公开资料</summary>
+      <ul>{references.map(item => {
+        const url = sourceLink(item.source_url)
+        return <li key={item.source_url}>
+          {url ? <a href={url} target="_blank" rel="noreferrer">{item.title || '查看原始来源'}</a> : item.title}
+          {' · 待核验'}{item.published_at && ` · 发布：${item.published_at}`}
+          {item.summary && <p>{item.summary}</p>}
+        </li>
+      })}</ul>
+    </details> : <p>暂无记录</p>}
+  </article>
+}
+
 export default function Artist({ role = 'B' }) {
   const [query, setQuery] = useState('')
   const [artist, setArtist] = useState(null)
   const [status, setStatus] = useState('idle')
   const [suggestions, setSuggestions] = useState([])
   const [isSuggestionOpen, setIsSuggestionOpen] = useState(false)
+  const ranked = Boolean(artist?.profile?.public_ranking)
 
   const handleQueryChange = async (event) => {
     const value = event.target.value
@@ -97,7 +134,7 @@ export default function Artist({ role = 'B' }) {
                       <strong>{item.name}</strong>
                       <small>{item.tags || '暂无标签'}</small>
                     </span>
-                    <em>热度 {item.heat_score}</em>
+                    <em>{item.profile?.public_ranking ? `榜单第 ${item.profile.public_ranking.rank} 名` : `热度 ${item.heat_score}`}</em>
                   </button>
                 ))}
               </div>
@@ -129,19 +166,20 @@ export default function Artist({ role = 'B' }) {
             <div className="artist-identity">
               <div className="artist-avatar" aria-hidden="true">{artist.name?.[0]}</div>
               <div>
-                <span className="status-badge positive">数据已更新</span>
+                <span className="status-badge positive">{ranked ? '榜单资料待核验' : '数据已更新'}</span>
                 <h3>{artist.name}</h3>
                 <p>{artist.tags || '暂无标签'}</p>
               </div>
             </div>
             <dl className="artist-facts">
-              <div><dt>综合热度</dt><dd>{artist.heat_score}</dd></div>
-              <div><dt>全网粉丝</dt><dd>{artist.fan_count}</dd></div>
-              <div><dt>风险等级</dt><dd className={artist.risk_level > 2 ? 'text-danger' : ''}>{artist.risk_level} / 5</dd></div>
+              <div><dt>综合热度</dt><dd>{ranked && !artist.heat_score ? '暂无记录' : artist.heat_score}</dd></div>
+              <div><dt>全网粉丝</dt><dd>{ranked && (!artist.fan_count || artist.fan_count === '0') ? '暂无记录' : artist.fan_count}</dd></div>
+              <div><dt>风险等级</dt><dd className={artist.risk_level > 2 ? 'text-danger' : ''}>{ranked && !artist.risk_level ? '暂无记录' : `${artist.risk_level} / 5`}</dd></div>
             </dl>
           </article>
 
-          <article className="panel insight-panel">
+          <PublicArtistSources profile={artist.profile} />
+          {!ranked && <article className="panel insight-panel">
             <div className="panel-heading">
               <div>
                 <span className="eyebrow">AI INSIGHT</span>
@@ -154,7 +192,7 @@ export default function Artist({ role = 'B' }) {
               <span>建议场馆<strong>大型体育场</strong></span>
               <span>传播重点<strong>经典作品与现场感</strong></span>
             </div>
-          </article>
+          </article>}
         </section>
       )}
 

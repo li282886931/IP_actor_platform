@@ -35,6 +35,14 @@ it('restores a fresh link instead of caching an expired signed URL', async () =>
   expect(await screen.findByAltText('宣发创意图片')).toBeInTheDocument()
   expect(getAIImage).toHaveBeenCalledWith(8)
 })
+it('renders validation failures as a readable message and keeps the description',async()=>{
+  generateAIImage.mockRejectedValueOnce({response:{status:422,data:{detail:[{type:'missing',loc:['body','prompt'],msg:'Field required'}]}}})
+  render(<GeneratedImage storageKey="account-a" />)
+  await userEvent.type(screen.getByLabelText('图片创作描述'),'舞台灯光')
+  await userEvent.click(screen.getByRole('button',{name:'生成图片'}))
+  expect(await screen.findByText('提交信息不完整，请检查必填项。')).toBeInTheDocument()
+  expect(screen.getByLabelText('图片创作描述')).toHaveValue('舞台灯光')
+})
 
 it('preserves the description on failure and rejects non-HTTPS previews', async () => {
   generateAIImage.mockRejectedValue({ response: { data: { detail: '图片上传阿里 OSS 失败' } } })

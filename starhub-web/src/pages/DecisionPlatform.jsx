@@ -5,6 +5,9 @@ import DecisionRules from '../components/DecisionRules'
 import OperatingRecords from '../components/OperatingRecords'
 import DecisionScenarios from '../components/DecisionScenarios'
 import ScoreBreakdown from '../components/ScoreBreakdown'
+import ProductSupplement from '../components/ProductSupplement'
+import { loadErrorMessage } from '../utils/loadErrorMessage'
+import { apiErrorMessage } from '../httpClient'
 import { budgetFields, Fields, parseFields, percent, stageLabels, statusLabels, Values, vetoLabels } from './decisionFields'
 import './decisionPlatform.css'
 
@@ -15,7 +18,7 @@ function useDecision() {
   async function reload() {
     const id = ++sequence.current
     try { const result = await getDecisionWorkspace(); if (mounted.current && sequence.current === id) { setData(result.data.data); setError('') } }
-    catch { if (mounted.current && sequence.current === id) setError('工作台加载失败，请检查登录状态后重试') }
+    catch (error) { if (mounted.current && sequence.current === id) setError(loadErrorMessage(error, '决策工作台')) }
   }
   useEffect(() => { mounted.current = true; reload(); return () => { mounted.current = false; sequence.current++ } }, [])
   async function mutate(path, body) {
@@ -27,7 +30,7 @@ function useDecision() {
       await decisionMutation(path, body, request.current.key)
       request.current = null; await reload(); return true
     } catch (e) {
-      if (mounted.current) setError(typeof e.response?.data?.detail === 'string' ? e.response.data.detail : e.message || '保存失败，请重试')
+      if (mounted.current) setError(apiErrorMessage(e, '保存失败，请重试'))
       if (e.response) request.current = null
       return false
     } finally { lock.current = false; if (mounted.current) setBusy(false) }
@@ -104,6 +107,7 @@ export default function DecisionPlatform({ role, mode = 'decision' }) {
     {!['community', 'plan'].includes(mode) && <div className="decision-toolbar"><label>当前授权项目<select aria-label="当前授权项目" value={selected} onChange={e => { setSelected(e.target.value); setValues({}); setScores({}); setActuals({}); setVerified(false) }}>{data.projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
       {!data.projects.length && <span>暂无已授权项目</span>}{project && <span>{project.city} · {project.schedule || '日期待确认'}</span>}</div>}
     {mode === 'decision' && <>
+      {project && <ProductSupplement key={project.id} projectId={project.id} role={role} />}
       {project && <section className="panel"><ol className="decision-stages">{Object.entries(stageLabels).map(([key, text]) => <li key={key} aria-current={key === project.stage ? 'step' : undefined}>{text}</li>)}</ol><Report report={report} /></section>}
       <section className="panel"><h3>生成决策报告</h3><form onSubmit={e => { e.preventDefault(); act(() => mutate(`report/${selected}`, { rule_version_id: Number(ruleId), inputs: { ...parseFields(budgetFields, values),
         scoring_mode: scoreMode, scores: scoreMode === 'auto' ? {} : Object.fromEntries(Object.entries(scores).filter(([, v]) => v !== '').map(([k, v]) => [k, Number(v)])) } })) }}>

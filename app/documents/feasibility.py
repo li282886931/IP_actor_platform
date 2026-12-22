@@ -3,6 +3,7 @@ import math
 from copy import deepcopy
 
 from docx import Document
+from docx.enum.text import WD_ALIGN_PARAGRAPH
 
 
 REQUIRED_FINANCE_FIELDS = [
@@ -130,7 +131,27 @@ def _percent(value):
     return f"{value * 100:.2f}%" if value is not None else "待补齐"
 
 
-def build_feasibility_report_docx(project, calculation, facts, risks, assumptions, *, copy_mode="template_enriched"):
+def add_connected_data(document, data):
+    if not data:
+        return
+    document.add_heading('已接入数据使用情况', level=1)
+    document.add_paragraph(f"参与研判：{data['source_count']} 个来源、{data['record_count']} 条记录；待核验 {data['pending_count']} 条。")
+    document.add_paragraph(data['policy'])
+    for source in data['sources']:
+        document.add_heading(source['source_name'], level=2)
+        document.add_paragraph(f"记录 {source['record_count']} 条，待核验 {source['pending_count']} 条；指标：" + '、'.join(source['metrics']))
+        document.add_paragraph('全部记录的主题归类：' + '；'.join(f'{k} {v} 条' for k, v in source['topic_record_counts'].items()))
+        for item in source['excerpts']:
+            document.add_paragraph(item['content'])
+            document.add_paragraph(f"来源：{item['source_uri']}；发布日期：{item['published_at'] or '待补齐'}；采集时间：{item['captured_at'] or '待补齐'}")
+        if source['omitted_excerpt_count']:
+            document.add_paragraph(f"另有 {source['omitted_excerpt_count']} 条记录已参与汇总，正文未逐条展开。")
+    for source in data['excluded_sources']:
+        document.add_paragraph(f"{source['source_name']}：{source['reason']}")
+    document.add_paragraph('数据快照：' + data['fingerprint'])
+
+
+def build_feasibility_report_docx(project, calculation, facts, risks, assumptions, *, copy_mode="template_enriched", connected_data=None):
     document = Document()
     document.add_heading(f"{project.name} 可行性研究报告", level=0)
     document.add_paragraph(f"艺人：{project.artist_name or '待确认'}")
@@ -249,6 +270,108 @@ def build_feasibility_report_docx(project, calculation, facts, risks, assumption
     if calculation.get("source_version_id"):
         document.add_paragraph(f"财务数据沿用测算版本 ID {calculation['source_version_id']}，不使用后续版本参数。")
     document.add_paragraph("外部采集、文档解析和 AI 生成建议均作为待核验证据，不直接替代人工决策。")
+    add_connected_data(document, connected_data)
+
+    buffer = io.BytesIO()
+    document.save(buffer)
+    return buffer.getvalue()
+
+
+def build_reference_decision_report_docx(project, facts, risks, references, *, connected_data=None):
+    """Build a report from report-reference evidence without inventing finance data."""
+    document = Document()
+    title = document.add_heading(f"{project.name} 决策参考报告", level=0)
+    title.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    document.add_paragraph("数据状态：待核验")
+    document.add_paragraph(
+        "本报告根据项目内已标记为报告参考的证据生成，仅用于整理候选方案、"
+        "核验口径、风险与行动条件；不构成艺人签约、实际票房、销量、成本、"
+        "结算或投资收益结论，仅作待核验决策材料。"
+    )
+
+    sections = [
+        "一、结论先行",
+        "二、报告口径与方法",
+        "三、参考材料与版本状态",
+        "四、待核验事实",
+        "五、风险与处置动作",
+        "六、正式可研报告前置条件",
+        "附录：引用材料",
+    ]
+    document.add_heading("目录", level=1)
+    for section in sections:
+        document.add_paragraph(section)
+
+    document.add_heading("一、结论先行", level=1)
+    document.add_paragraph(
+        "当前参考材料仅支持形成待核验的决策摘要。存在不同方案或版本时，"
+        "系统保留差异并提示负责人确认最终有效版本，不自动选择艺人或更新财务参数。"
+    )
+
+    document.add_heading("二、报告口径与方法", level=1)
+    document.add_paragraph(
+        "后续正式报告采用结论先行、候选方案横向比较、参数与公式可追溯、"
+        "悲观/中性/乐观三情景、风险与处置、行动清单、来源与核验状态的结构。"
+    )
+    document.add_paragraph(
+        "粉丝数、社媒热度、公开售罄描述和带票估算属于线索或意愿指标，"
+        "不能替代项目级票务授权数据、书面报价、合同或结算凭证。"
+    )
+
+    document.add_heading("三、参考材料与版本状态", level=1)
+    table = document.add_table(rows=1, cols=4)
+    for index, header in enumerate(["材料", "用途", "页数", "状态"]):
+        table.rows[0].cells[index].text = header
+    for reference in references:
+        metadata = reference.meta or {}
+        row = table.add_row().cells
+        row[0].text = reference.name
+        row[1].text = metadata.get("reference_summary") or metadata.get("reference_role") or "报告参考"
+        row[2].text = str(metadata.get("page_count") or "未标注")
+        row[3].text = reference.status or "needs_review"
+
+    document.add_heading("四、待核验事实", level=1)
+    if facts:
+        for fact in facts[:12]:
+            document.add_paragraph(
+                f"{fact.title}：{fact.content or '内容待补充'}"
+                f"（来源：{fact.source or '未标注'}；状态：{fact.status}）"
+            )
+    else:
+        document.add_paragraph("暂无待核验事实，需先补充项目、艺人、场馆、票务或市场材料。")
+
+    document.add_heading("五、风险与处置动作", level=1)
+    if risks:
+        risk_table = document.add_table(rows=1, cols=3)
+        for index, header in enumerate(["风险", "等级", "处置动作"]):
+            risk_table.rows[0].cells[index].text = header
+        for risk in risks[:12]:
+            row = risk_table.add_row().cells
+            row[0].text = risk.title
+            row[1].text = risk.level
+            row[2].text = risk.mitigation or "待补充"
+    else:
+        document.add_paragraph("暂无风险记录，需补齐版本、报价、档期、票务、合同和资金风险。")
+
+    document.add_heading("六、正式可研报告前置条件", level=1)
+    for item in [
+        "取得艺人经纪或授权代表的书面报价、可用档期、拼盘权益与违约条款。",
+        "确认场馆可售座位、租赁报价、报批周期和同档期竞品。",
+        "取得项目级票务只读数据授权，核验销量、退款、核销与结算。",
+        "取得冠名、文旅和企业包场的合同金额、到账条件与付款节点。",
+    ]:
+        document.add_paragraph(item, style="List Bullet")
+
+    document.add_heading("附录：引用材料", level=1)
+    for reference in references:
+        metadata = reference.meta or {}
+        document.add_paragraph(
+            f"证据 #{reference.id}｜{reference.name}｜"
+            f"SHA-256：{metadata.get('sha256') or '未记录'}｜"
+            f"核验状态：{reference.status or 'needs_review'}"
+        )
+    document.add_paragraph("报告生成原则：引用材料用于组织与说明；真实财务测算仅使用经核验的项目参数。")
+    add_connected_data(document, connected_data)
 
     buffer = io.BytesIO()
     document.save(buffer)

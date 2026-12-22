@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { generateAIImage, getAIImage } from '../api'
+import { apiErrorMessage } from '../httpClient'
 import './GeneratedImage.css'
 
 const sizes = [
@@ -40,7 +41,7 @@ export default function GeneratedImage({ storageKey }) {
       setImage(data)
       setCopyMessage('')
     } catch (failure) {
-      if (active.current === request) setError(failure?.response?.data?.detail || failure.message || '图片链接获取失败，请重试')
+      if (active.current === request) setError(apiErrorMessage(failure, '图片链接获取失败，请重试'))
     } finally {
       if (active.current === request) setBusy('')
     }
@@ -69,7 +70,7 @@ export default function GeneratedImage({ storageKey }) {
       setImage(data)
       localStorage.setItem(`${storageKey}:image`, JSON.stringify({ id: data.id }))
     } catch (failure) {
-      if (active.current === request) setError(failure?.response?.data?.detail || failure.message || '图片生成失败，请重试')
+      if (active.current === request) setError(apiErrorMessage(failure, '图片生成失败，请重试'))
     } finally {
       if (active.current === request) setBusy('')
     }

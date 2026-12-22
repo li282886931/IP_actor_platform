@@ -20,13 +20,15 @@ node_modules/
 deployment.env
 deployment.connectors.env
 key.txt
+/111.txt*
 *.key
 secrets/
+333.txt
+444.txt
 backups/
 *.log
 storage/
 starhub-web/dist
-ip_actor_wechat/dist-h5/
 .pai/
 **/.pai/
 .superpowers/
@@ -34,4 +36,9 @@ ip_actor_wechat/dist-h5/
 *.docx
 *.pdf
 *.xlsx
+!app/documents/templates/R*.docx
+!app/documents/templates/R*.xlsx
 docs/
+.tooling/
+ip_actor_uniapp_x/node_modules/
+/ip_actor_uniapp_x/unpackage/

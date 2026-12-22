@@ -1,0 +1,6 @@
+<template>
+  <PenPage code="C03" />
+</template>
+<script setup lang="uts">
+import PenPage from "../../components/PenPage.uvue"
+</script>

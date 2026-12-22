@@ -9,6 +9,8 @@ import {
   createGate,
   createRisk,
   generateFeasibilityReport,
+  downloadReportFile,
+  generateReferenceDecisionReport,
   getProject,
   listAssumptions,
   listEvidences,
@@ -28,6 +30,7 @@ import { ProgressRing, ScenarioBarChart } from '../components/Charts'
 import ProjectFinance from '../components/ProjectFinance'
 import DecisionReview from '../components/DecisionReview'
 import LiveAnalysis from '../components/LiveAnalysis'
+import ReportSuite from '../components/ReportSuite'
 
 const emptyFactForm = { title: '', content: '', source: '' }
 const emptyEvidenceForm = { name: '', file_url: '', source: '', evidence_type: 'document' }
@@ -80,8 +83,26 @@ export default function ProjectDetail() {
   const [cases, setCases] = useState([])
   const [status, setStatus] = useState('loading')
   const [message, setMessage] = useState('')
+
+  async function downloadGeneratedReport(event, report) {
+    event.preventDefault()
+    try {
+      const response = await downloadReportFile(report.evidence.id)
+      const url = URL.createObjectURL(response.data)
+      const link = document.createElement('a')
+      link.href = url
+      link.download = report.file_name || '报告.docx'
+      document.body.appendChild(link)
+      link.click()
+      link.remove()
+      setTimeout(() => URL.revokeObjectURL(url), 1000)
+    } catch {
+      setMessage('报告下载失败，请检查项目权限后重试。')
+    }
+  }
   const [shareUrl, setShareUrl] = useState('')
   const [feasibilityReport, setFeasibilityReport] = useState(null)
+  const [referenceDecisionReport, setReferenceDecisionReport] = useState(null)
   const [taskResultById, setTaskResultById] = useState({})
   const [caseKeyword, setCaseKeyword] = useState('')
   const [factForm, setFactForm] = useState(emptyFactForm)
@@ -299,6 +320,29 @@ export default function ProjectDetail() {
     }
   }
 
+  const handleGenerateReferenceDecisionReport = async () => {
+    if (reportBusy) return
+    setReportBusy(true)
+    setMessage('')
+    try {
+      const response = await generateReferenceDecisionReport(projectId)
+      const report = response.data.data
+      const downloadUrl = report.download_url?.startsWith('/')
+        ? `${(import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000').replace(/\/$/, '')}${report.download_url}`
+        : report.download_url
+      const normalized = { ...report, download_url: downloadUrl }
+      setReferenceDecisionReport(normalized)
+      if (report.evidence) {
+        setEvidences((current) => [report.evidence, ...current])
+      }
+      setMessage(report.reused ? '报告输入未变化，已返回已有报告' : '决策参考报告已生成，可下载核验')
+    } catch {
+      setMessage('报告生成失败，请先上传并标记报告参考材料，再重试。')
+    } finally {
+      setReportBusy(false)
+    }
+  }
+
   const handleFinanceSaved = async () => {
     const [projectResponse, versionsResponse] = await Promise.all([
       getProject(projectId), listProjectVersions(projectId),
@@ -334,6 +378,7 @@ export default function ProjectDetail() {
         </div>
         <div className="button-row">
           <Link className="button button-secondary" to={`/operations/decision?project=${projectId}`}>决策风控报告</Link>
+          <button className="button button-secondary" type="button" disabled={reportBusy} onClick={handleGenerateReferenceDecisionReport}>{reportBusy ? '报告生成中…' : '生成决策参考报告'}</button>
           <button className="button button-secondary" type="button" disabled={reportBusy} onClick={handleGenerateFeasibilityReport}>{reportBusy ? '报告生成中…' : '生成可行性报告'}</button>
           <button className="button button-primary" type="button" onClick={handleShareReport}>生成分享链接</button>
         </div>
@@ -341,6 +386,7 @@ export default function ProjectDetail() {
 
       <DecisionReview facts={facts} evidences={evidences} risks={risks} gates={gates} />
       <ProjectFinance key={projectId} project={project} onSaved={handleFinanceSaved} />
+      <ReportSuite key={`reports-${projectId}`} projectId={projectId} />
 
       <section className="metric-grid" aria-label="项目关键指标">
         {metrics.map((metric) => (
@@ -391,8 +437,13 @@ export default function ProjectDetail() {
           {message && <div className="inline-message success">{message}</div>}
           {shareUrl && <div className="inline-message success">{shareUrl}</div>}
           {feasibilityReport?.download_url && (
-            <a className="button button-secondary" href={feasibilityReport.download_url} target="_blank" rel="noreferrer" download>
+            <a className="button button-secondary" href={feasibilityReport.download_url} onClick={(event) => downloadGeneratedReport(event, feasibilityReport)} download>
               {feasibilityReport.file_name || '下载可行性研究报告'}
+            </a>
+          )}
+          {referenceDecisionReport?.download_url && (
+            <a className="button button-secondary" href={referenceDecisionReport.download_url} onClick={(event) => downloadGeneratedReport(event, referenceDecisionReport)} download>
+              {referenceDecisionReport.file_name || '下载决策参考报告'}
             </a>
           )}
         </section>
@@ -688,13 +739,19 @@ export default function ProjectDetail() {
         </div>
 
         <div className="external-job-list">
-          <strong>抓取任务</strong>
+          <strong>公开资料采集与抓取任务</strong>
           {externalJobs.length === 0 ? (
-            <small>暂无外部抓取任务</small>
+            <small>暂无记录</small>
           ) : (
             externalJobs.map((job) => (
               <span key={job.id}>
-                {job.query}
+                <b>{job.query}</b>
+                <small>
+                  {job.purpose === 'public_collection'
+                    ? `自动公开采集 · ${job.parameters?.run_date || '待执行'} · 待核验`
+                    : '人工创建任务'}
+                  {typeof job.result?.item_count === 'number' ? ` · ${job.result.item_count} 条资料` : ''}
+                </small>
                 <em>{statusLabel(job.status)} · {job.provider}</em>
               </span>
             ))

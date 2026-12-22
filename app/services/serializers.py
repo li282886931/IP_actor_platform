@@ -113,7 +113,7 @@ def serialize_assumption(assumption: Assumption):
 
 
 def serialize_evidence(evidence: Evidence):
-    metadata = evidence.meta or {}
+    metadata = {} if evidence.evidence_type == 'report_suite' else evidence.meta or {}
     return {
         "id": evidence.id,
         "project_id": evidence.project_id,

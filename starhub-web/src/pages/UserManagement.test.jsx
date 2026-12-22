@@ -14,15 +14,73 @@ vi.mock('../api', () => ({
 }))
 
 describe('UserManagement', () => {
+  it('pages visible users and switches the selected account in the routed admin view', async () => {
+    const rows = Array.from({length: 11}, (_, i) => ({
+      id: i + 1, account: i ? 'member' + i : 'root', status: 'active'
+    }))
+    listUsers.mockResolvedValueOnce({data:{data:rows}})
+    updateUser.mockRejectedValueOnce(new Error('network'))
+      .mockResolvedValueOnce({data:{data:{...rows[10], status:'disabled'}}})
+      .mockResolvedValueOnce({data:{data:rows[10]}})
+    render(<UserManagement currentUser={{account:'root'}} creationOnly />)
+    await screen.findByText('11 个用户')
+    expect(screen.getByRole('button', {name:'上一页'})).toBeDisabled()
+    expect(screen.queryByRole('button', {name:'停用 root'})).toBeNull()
+    expect(screen.queryByText('member10')).toBeNull()
+    await userEvent.click(screen.getByRole('button', {name:'下一页'}))
+    expect(screen.getByRole('button', {name:'下一页'})).toBeDisabled()
+    expect(screen.getByText('第 2 / 2 页')).toBeInTheDocument()
+    const stop = screen.getByRole('button', {name:'停用 member10'})
+    await userEvent.click(stop)
+    expect(await screen.findByRole('alert')).toHaveTextContent('状态切换失败，请重试')
+    expect(screen.getByText('已启用')).toBeInTheDocument()
+    await userEvent.click(stop)
+    expect(updateUser).toHaveBeenCalledWith(11, {status:'disabled'})
+    await userEvent.click(await screen.findByRole('button', {name:'启用 member10'}))
+    expect(updateUser).toHaveBeenCalledWith(11, {status:'active'})
+    expect(await screen.findByText('已启用')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', {name:'上一页'}))
+    expect(screen.getByText('member9')).toBeInTheDocument()
+  })
+  it('shows a count only after the first request and renders disabled accounts', async () => {
+    let complete
+    listUsers.mockReturnValueOnce(new Promise(resolve => { complete = resolve }))
+    render(<UserManagement currentUser={{ group_code: 'root' }} creationOnly />)
+    expect(screen.queryByText('0 个用户')).not.toBeInTheDocument()
+    complete({data:{data:[{id:2, account:'archived', status:'disabled'}]}})
+    const table = await screen.findByRole('table', {name:'全部用户'})
+    expect(within(table).getByText('已停用')).toBeInTheDocument()
+    expect(screen.getByText('1 个用户')).toBeInTheDocument()
+  })
+  it('shows a neutral empty list instead of unavailable or a red error', async () => {
+    listUsers.mockResolvedValue({ data: { data: [] } })
+    render(<UserManagement currentUser={{ account: 'root' }} />)
+    const empty = await screen.findByText('暂无记录')
+    expect(empty).not.toHaveClass('error')
+    expect(screen.queryByText(/不可用/)).not.toBeInTheDocument()
+  })
+  it('offers retry for a failed read and recovers the actual list', async () => {
+    listUsers.mockRejectedValueOnce(new Error('network'))
+      .mockResolvedValueOnce({ data: { data: [{ id: 8, account: 'recovered', group_code: 'B' }] } })
+    render(<UserManagement currentUser={{ account: 'root' }} />)
+    await screen.findByText('用户列表加载失败，请重试。')
+    expect(screen.queryByText('暂无记录')).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: '重试加载用户' }))
+    expect(await screen.findByText('recovered')).toBeInTheDocument()
+  })
+  it('does not disguise a server permission failure as an empty user list', async () => {
+    listUsers.mockRejectedValueOnce({ response: { status: 403 } })
+    render(<UserManagement currentUser={{ account: 'root' }} />)
+    await screen.findByText('当前账号没有查看用户列表的权限，请联系管理员。')
+    expect(screen.queryByText('暂无记录')).not.toBeInTheDocument()
+  })
   it.each(['B', 'Brand', 'G', 'C', 'Investor', 'Artist'])('creates %s accounts without edit or delete controls in root mode', async group => {
     listUsers.mockResolvedValue({ data: { data: [{ id: 1, account: 'existing', group_code: 'B' }] } })
     createUser.mockResolvedValue({ data: { data: { id: 2, account: 'new_account', group_code: group } } })
     const user = userEvent.setup()
     render(<UserManagement currentUser={{ group_code: 'root' }} creationOnly />)
     expect(await screen.findByText('existing')).toBeInTheDocument()
-    const cards = screen.getByLabelText('用户组选择')
-    const card = within(cards).getAllByRole('button').find(button => button.querySelector('span')?.textContent === group)
-    await user.click(card)
+    await user.selectOptions(screen.getByLabelText('用户组'), group)
     await user.type(screen.getByLabelText('用户账号'), 'new_account')
     await user.type(screen.getByLabelText('初始密码'), '123456')
     await user.click(screen.getByRole('button', { name: '添加用户' }))
@@ -38,7 +96,10 @@ describe('UserManagement', () => {
     createUser.mockResolvedValue({ data: { data: { id: 20, account: 'performer', group_code: 'Artist', artist_id: 9 } } })
     const user = userEvent.setup()
     render(<UserManagement currentUser={{ group_code: 'root' }} />)
-    await user.click(screen.getByRole('button', { name: /个人资料、关联演出/ }))
+    await user.selectOptions(screen.getByLabelText('用户组'), 'Artist')
+    const groupRow = screen.getByLabelText('用户组').closest('.user-group-submit-row')
+    expect(within(groupRow).getByRole('button', {name:'添加用户'})).toHaveAttribute('type', 'submit')
+    expect(within(groupRow).queryByLabelText('关联艺人')).toBeNull()
     await screen.findByRole('option', { name: '艺人甲（ID 9）' })
     await user.selectOptions(screen.getByLabelText('关联艺人'), '9')
     await user.type(screen.getByLabelText('用户账号'), 'performer')
@@ -51,7 +112,7 @@ describe('UserManagement', () => {
     vi.clearAllMocks()
   })
 
-  it('links user group cards to the create form without filtering the user list', async () => {
+  it('keeps role descriptions independent and displays all roles in one accessible table', async () => {
     const user = userEvent.setup()
     listUsers.mockResolvedValue({
       data: {
@@ -66,11 +127,9 @@ describe('UserManagement', () => {
 
     render(<UserManagement currentUser={{ account: 'root', group_code: 'root' }} />)
 
-    const groups = screen.getByLabelText('用户组选择')
-    expect(within(groups).getByRole('button', { name: /主办方/ })).toBeInTheDocument()
-    expect(within(groups).getByRole('button', { name: /品牌方/ })).toBeInTheDocument()
-    expect(within(groups).getByRole('button', { name: /政府 \/ 文旅/ })).toBeInTheDocument()
-    expect(within(groups).getByRole('button', { name: /观众端/ })).toBeInTheDocument()
+    const groups = screen.getByLabelText('用户组说明')
+    expect(within(groups).queryAllByRole('button')).toHaveLength(0)
+    expect(within(groups).getByText('主办方')).toBeInTheDocument()
     expect(within(groups).queryByText('超级管理员')).not.toBeInTheDocument()
     const createForm = screen.getByRole('button', { name: '添加用户' }).closest('form')
     expect(createForm).toHaveClass('user-create-form')
@@ -81,12 +140,12 @@ describe('UserManagement', () => {
     expect(screen.getByText('brand_user')).toBeInTheDocument()
     expect(screen.getByText('g_user')).toBeInTheDocument()
     expect(screen.getByText('c_user')).toBeInTheDocument()
-    expect(screen.getByLabelText('用户组')).toHaveTextContent('主办方')
-    expect(screen.queryByRole('combobox', { name: '用户组' })).not.toBeInTheDocument()
-
-    await user.click(within(groups).getByRole('button', { name: /品牌方/ }))
-
-    expect(screen.getByLabelText('用户组')).toHaveTextContent('品牌方')
+    expect(screen.getByLabelText('用户组')).toHaveValue('B')
+    const table = screen.getByRole('table', { name: '全部用户' })
+    expect(within(table).getAllByRole('row')).toHaveLength(5)
+    expect(listUsers).toHaveBeenCalledWith(true)
+    await user.selectOptions(screen.getByLabelText('用户组'), 'Brand')
+    expect(screen.getByLabelText('用户组')).toHaveValue('Brand')
     expect(screen.getByText('b_user')).toBeInTheDocument()
     expect(screen.getByText('brand_user')).toBeInTheDocument()
     expect(screen.getByText('g_user')).toBeInTheDocument()
@@ -105,7 +164,7 @@ describe('UserManagement', () => {
 
     render(<UserManagement currentUser={{ account: 'root', group_code: 'root' }} />)
 
-    await user.click(screen.getByRole('button', { name: /品牌方/ }))
+    await user.selectOptions(screen.getByLabelText('用户组'), 'Brand')
     await user.type(screen.getByLabelText('用户账号'), 'brand_new')
     await user.type(screen.getByLabelText('用户姓名'), '新品牌用户')
     await user.type(screen.getByLabelText('手机号'), '13900000000')

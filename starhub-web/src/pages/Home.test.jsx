@@ -86,7 +86,7 @@ describe('Home', () => {
       </MemoryRouter>,
     )
 
-    expect(await screen.findByText('工作台数据暂时不可用')).toBeInTheDocument()
+    expect(await screen.findByText('工作台加载失败，请重试。')).toBeInTheDocument()
   })
 
   it('shows authenticated discovery without sending a phone-based identity query', async () => {
@@ -207,8 +207,12 @@ describe('Home', () => {
     const moduleLinks = screen.getAllByRole('link', { name: /进入模块/ })
     expect(moduleLinks[0]).toHaveAttribute('href', '/artist')
     expect(moduleLinks[1]).toHaveAttribute('href', '/generate')
+    expect(screen.queryByLabelText('项目名称')).not.toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: /填写项目信息/ }))
     expect(screen.getByLabelText('项目名称')).toHaveFocus()
+    expect(screen.getByRole('dialog', { name: '新建项目' })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: '取消' }))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 
   it('focuses project creation after the target route mounts', async () => {
@@ -434,6 +438,7 @@ describe('Home', () => {
       </MemoryRouter>,
     )
 
+    await user.click(screen.getByRole('button', { name: /填写项目信息/ }))
     const createForm = screen.getByRole('button', { name: '创建项目' }).closest('form')
     expect(createForm).toHaveClass('project-create-form')
     expect(createForm).not.toHaveClass('generator-form')
@@ -442,6 +447,10 @@ describe('Home', () => {
     await user.type(screen.getByLabelText('艺人'), '五月天')
     await user.type(screen.getByLabelText('城市'), '上海')
     await user.type(screen.getByLabelText('场馆'), '梅赛德斯-奔驰文化中心')
+    createProject.mockRejectedValueOnce(new Error('network'))
+    await user.click(screen.getByRole('button', { name: '创建项目' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('项目创建失败')
+    expect(screen.getByLabelText('项目名称')).toHaveValue('上海巡演项目')
     await user.click(screen.getByRole('button', { name: '创建项目' }))
 
     await waitFor(() => {
@@ -453,6 +462,7 @@ describe('Home', () => {
       }))
     })
     expect(await screen.findByText('上海巡演项目')).toBeInTheDocument()
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 
   it('calculates finance and submits an advance decision for a project', async () => {

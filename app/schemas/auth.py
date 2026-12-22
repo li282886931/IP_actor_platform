@@ -32,5 +32,5 @@ class UserUpdateIn(BaseModel):
     phone: Optional[str] = None
     password: Optional[str] = None
     group_code: Optional[str] = None
-    status: Optional[str] = None
+    status: Optional[Literal['active', 'disabled', 'inactive']] = None
     artist_id: Optional[int] = None

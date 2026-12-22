@@ -56,6 +56,7 @@ def generate_environment(template, target):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--generate-env", action="store_true")
+    parser.add_argument("--public-collection", action="store_true")
     args = parser.parse_args()
     if args.generate_env:
         root = Path(__file__).resolve().parents[1]
@@ -63,6 +64,10 @@ def main():
         print("Created deployment.env with private permissions; existing files are never overwritten.")
         return
     os.environ.update(runtime_environment(os.environ))
+    if args.public_collection:
+        from app.workers.public_collection import main as collection_main
+        collection_main([])
+        return
     # Import only after constructing the database URL; app initialization creates its schema.
     from app.main import app
     from app.database import SessionLocal

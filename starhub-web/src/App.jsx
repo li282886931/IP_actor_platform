@@ -5,6 +5,7 @@ import Sidebar from './components/Sidebar'
 import Avatar from './components/Avatar'
 import { BrandMark, PlusIcon } from './components/icons'
 import { getAuthCaptcha, webLogin } from './api'
+import { expireSession, readStoredSession, LOGIN_PATH, SESSION_EXPIRED_EVENT, SESSION_EXPIRED_MESSAGE } from './authSession'
 import Artist from './pages/Artist'
 import Generate from './pages/Generate'
 import Home from './pages/Home'
@@ -23,6 +24,8 @@ import DecisionPlatform from './pages/DecisionPlatform'
 import DataConnectorRegistry from './pages/DataConnectorRegistry'
 import SurveyManagement from './pages/SurveyManagement'
 import PublicSurvey from './pages/PublicSurvey'
+import PenWorkspace, { PenRouteFrame } from './pen/PenWorkspace'
+import penManifest from './pen/manifest.json'
 import { roleMeta, routeTitles, roleFromUser, canAccessRoute } from './roleConfig'
 
 const homeByRole = { B: BusinessWorkspace, Brand: BrandWorkspace, G: GovernmentWorkspace, C: AudienceWorkspace, Investor: InvestorWorkspace, Artist: ArtistWorkspace }
@@ -160,29 +163,26 @@ export default function App() {
   const isPublicSurvey = /^\/q\/[^/]+\/?$/.test(location.pathname)
   const navigate = useNavigate()
   const [role, setRole] = useState(() => normalizeRole(localStorage.getItem('starhub-role') || 'C'))
-  const [isLoggedIn, setIsLoggedIn] = useState(() => localStorage.getItem('starhub-login') === 'true')
-  const [currentUser, setCurrentUser] = useState(() => {
-    const stored = localStorage.getItem('starhub-user')
-    try { return stored ? JSON.parse(stored) : null } catch { return null }
-  })
-  const [currentTenant, setCurrentTenant] = useState(() => {
-    try { return JSON.parse(localStorage.getItem('starhub-tenant') || 'null') } catch { return null }
-  })
+  const [isLoggedIn, setIsLoggedIn] = useState(() => readStoredSession().authenticated)
+  const [currentUser, setCurrentUser] = useState(() => readStoredSession().user)
+  const [currentTenant, setCurrentTenant] = useState(() => readStoredSession().tenant)
   useEffect(() => {
+    if (isPublicSurvey) return
     const syncLogin = () => {
-      try {
-        setCurrentUser(JSON.parse(localStorage.getItem('starhub-user') || 'null'))
-        setCurrentTenant(JSON.parse(localStorage.getItem('starhub-tenant') || 'null'))
-        setIsLoggedIn(localStorage.getItem('starhub-login') === 'true')
-      } catch {
-        setCurrentUser(null)
-        setCurrentTenant(null)
-        setIsLoggedIn(false)
-      }
+      const session = readStoredSession()
+      setCurrentUser(session.user)
+      setCurrentTenant(session.tenant)
+      setIsLoggedIn(session.authenticated)
     }
+    const onExpired = () => { syncLogin(); setLoginError(SESSION_EXPIRED_MESSAGE) }
     window.addEventListener('storage', syncLogin)
-    return () => window.removeEventListener('storage', syncLogin)
-  }, [])
+    window.addEventListener(SESSION_EXPIRED_EVENT, onExpired)
+    if (localStorage.getItem('starhub-login') === 'true' && !readStoredSession().authenticated) expireSession()
+    return () => {
+      window.removeEventListener('storage', syncLogin)
+      window.removeEventListener(SESSION_EXPIRED_EVENT, onExpired)
+    }
+  }, [isPublicSurvey])
   const [account, setAccount] = useState('')
   const [password, setPassword] = useState('')
   const [captchaId, setCaptchaId] = useState('')
@@ -198,7 +198,13 @@ export default function App() {
   const effectivePath = canAccessRoute(activeRole, location.pathname) ? location.pathname : landingPath
   const HomePage = homeByRole[activeRole]
   const workspaceKey = `${currentUser?.id}:${currentTenant?.id}:${activeRole}`
-  const guard = element => canAccessRoute(activeRole, location.pathname) ? element : <Navigate replace to={landingPath} />
+  const guard = element => canAccessRoute(activeRole, location.pathname) ? <PenRouteFrame role={activeRole} path={location.pathname}>{element}</PenRouteFrame> : <Navigate replace to={landingPath} />
+
+  useEffect(() => {
+    if (!isPublicSurvey && !isLoggedIn && location.pathname !== LOGIN_PATH) {
+      navigate(LOGIN_PATH, { replace: true })
+    }
+  }, [isLoggedIn, isPublicSurvey, location.pathname, navigate])
 
   useEffect(() => {
     if (activeRole !== role) {
@@ -279,6 +285,7 @@ export default function App() {
         captcha_code: normalizedCaptchaCode,
       })
       const data = response.data?.data || {}
+      if (!data.token?.trim() || !data.user || !data.current_tenant?.id) throw new Error('SESSION_INCOMPLETE')
       if (data.token) {
         localStorage.setItem('starhub-token', data.token)
       }
@@ -293,12 +300,7 @@ export default function App() {
       }
       setIsLoggedIn(true)
       setLoginStatus('success')
-      if (
-        location.pathname === '/users'
-        && !(data.user?.can_manage_users || data.user?.group_code === 'root' || data.user?.account === 'root')
-      ) {
-        navigate('/', { replace: true })
-      }
+      navigate(roleFromUser(data.user) === 'Admin' ? '/users' : '/', { replace: true })
     } catch (error) {
       setLoginStatus('error')
       throw error
@@ -306,6 +308,10 @@ export default function App() {
   }
 
   const handleLoginError = async (error) => {
+    if (error?.message === 'SESSION_INCOMPLETE') {
+      setLoginError('登录响应不完整，请重试。')
+      return
+    }
     const detail = error?.response?.data?.detail || ''
     if (detail === 'Invalid captcha') {
       setLoginError('验证码错误，请重新输入。')
@@ -357,7 +363,7 @@ export default function App() {
     ? '演出详情'
     : effectivePath.startsWith('/projects/')
       ? '项目详情'
-    : routeTitles[effectivePath] || roleMeta[activeRole].title
+    : penManifest.web.find(p => effectivePath === '/workbench/' + p.code)?.title || routeTitles[effectivePath] || roleMeta[activeRole].title
 
   return (
     <div className="app-shell">
@@ -419,7 +425,8 @@ export default function App() {
 
         <main className="workspace-content">
           <Routes key={workspaceKey}>
-            <Route path="/" element={activeRole === 'Admin' ? <Navigate replace to="/users" /> : <HomePage />} />
+            <Route path="/" element={activeRole === 'Admin' ? <Navigate replace to="/users" /> : <PenWorkspace role={activeRole} currentUser={currentUser} />} />
+            <Route path="/workbench/:code" element={guard(<PenWorkspace role={activeRole} currentUser={currentUser} />)} />
             <Route path="/collaboration" element={guard(<CollaborationWorkspace role={activeRole} currentUser={currentUser} />)} />
             <Route path="/preferences" element={guard(<PersonalPreferences role={activeRole} />)} />
             <Route path="/operations/decision" element={guard(<DecisionPlatform role={activeRole} mode="decision" />)} />

@@ -1,0 +1,17 @@
+.product-supplement { content-visibility: auto; contain-intrinsic-size: auto 900px; }
+.product-supplement > .panel-heading { align-items: baseline; gap: 12px; }
+.product-supplement fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
+.product-supplement h4 { font-size: 15px; margin: 28px 0 10px; }
+.product-supplement > details, .product-supplement form > fieldset > details { margin: 16px 0; padding: 12px 0; border-top: 1px solid var(--border); }
+.supplement-row { padding: 14px 0; border-bottom: 1px solid var(--border); }
+.supplement-row > .button { display: block; margin: 10px 0 0 auto; }
+.supplement-source { margin: 10px 0; }
+.supplement-weight { display: grid; grid-template-columns: 120px 1fr 1fr; align-items: center; gap: 18px; padding: 12px 0; }
+.supplement-table-wrap { overflow-x: auto; scrollbar-color: var(--gold) var(--surface); }
+.product-supplement table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+.product-supplement caption { text-align: left; font-weight: 600; margin: 14px 0; }
+.product-supplement th, .product-supplement td { text-align: left; padding: 12px 10px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+.product-supplement th { color: var(--text-muted); font-weight: 500; }
+.supplement-result { border-top: 1px solid var(--border); margin-top: 22px; padding-top: 20px; }
+.product-supplement a { color: var(--gold); text-underline-offset: 3px; }
+@media (max-width: 650px) { .supplement-weight { grid-template-columns: 1fr; gap: 8px; } .product-supplement > .panel-heading { flex-wrap: wrap; } }

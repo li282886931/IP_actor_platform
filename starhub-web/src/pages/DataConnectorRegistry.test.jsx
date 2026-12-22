@@ -336,4 +336,14 @@ describe('DataConnectorRegistry', () => {
     rerender(<DataConnectorRegistry />)
     expect(await screen.findByText('当前筛选条件下没有连接器。')).toBeInTheDocument()
   })
+
+  it.each([
+    [401, '登录已失效，请重新登录。'],
+    [403, '缺少数据接入管理权限，请联系管理员。'],
+  ])('explains a %s directory failure rather than reporting a network error', async (status, message) => {
+    listConnectorDefinitions.mockRejectedValueOnce({response:{status}})
+    render(<DataConnectorRegistry />)
+    expect(await screen.findByRole('alert')).toHaveTextContent(message)
+    expect(screen.queryByText('连接器目录加载失败，请重试。')).not.toBeInTheDocument()
+  })
 })

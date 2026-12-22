@@ -14,6 +14,8 @@ import {
   createRisk,
   calculateShow,
   generateFeasibilityReport,
+  downloadReportFile,
+  generateReferenceDecisionReport,
   createProject,
   createUser,
   deleteUser,
@@ -42,6 +44,10 @@ import {
 } from '../api'
 
 vi.mock('../api', () => ({
+  listReportSuites: vi.fn().mockResolvedValue({ data: { data: [] } }),
+  analyzeReportSuite: vi.fn(),
+  retryReportSuite: vi.fn(),
+  downloadReportSuite: vi.fn(),
   listAgentSources: vi.fn().mockResolvedValue({ data: { data: [] } }),
   agentChat: vi.fn(),
   createAssumption: vi.fn(),
@@ -53,6 +59,8 @@ vi.mock('../api', () => ({
   createRisk: vi.fn(),
   calculateShow: vi.fn(),
   generateFeasibilityReport: vi.fn(),
+  downloadReportFile: vi.fn(),
+  generateReferenceDecisionReport: vi.fn(),
   createUser: vi.fn(),
   deleteUser: vi.fn(),
   generateAI: vi.fn(),
@@ -91,6 +99,7 @@ function renderProjectDetail() {
 describe('ProjectDetail', () => {
   beforeEach(() => {
     localStorage.setItem('starhub-login', 'true')
+    localStorage.setItem('starhub-token', 'project-session')
     localStorage.setItem('starhub-role', 'B')
     localStorage.setItem('starhub-user', JSON.stringify({ account: 'b_user', role: 'B', group_code: 'B' }))
     createProject.mockResolvedValue({ data: { data: {} } })
@@ -203,6 +212,22 @@ describe('ProjectDetail', () => {
         },
       },
     })
+    generateReferenceDecisionReport.mockResolvedValue({
+      data: {
+        data: {
+          download_url: '/reports/files/21',
+          file_name: '北京大型演唱会测算-决策参考报告.docx',
+          evidence: {
+            id: 21,
+            name: '北京大型演唱会测算-决策参考报告.docx',
+            file_url: 'oss://local-placeholder/projects/1/reports/reference.docx',
+            evidence_type: 'reference_decision_report',
+            source: 'system:reference-decision-report',
+            status: 'needs_review',
+          },
+        },
+      },
+    })
     submitTask.mockResolvedValue({ data: { data: { id: 6, title: '补充安保方案', status: 'submitted', result: '已提交材料' } } })
     agentChat.mockResolvedValue({ data: { data: { answer: '建议先完成安全审批并锁定交通方案。' } } })
     searchCases.mockResolvedValue({ data: { data: [{ project_id: 2, name: '上海体育场项目', artist_name: '五月天', city: '上海', venue: '上海体育场', status: 'calculated' }] } })
@@ -301,5 +326,44 @@ describe('ProjectDetail', () => {
     }))
     expect(await screen.findByRole('link', { name: '北京大型演唱会测算-可行性研究报告.docx' })).toHaveAttribute('href', 'http://127.0.0.1:8000/reports/files/20')
     expect(await screen.findByText('报告已生成，可下载核验')).toBeInTheDocument()
+    downloadReportFile.mockRejectedValueOnce(new Error('permission'))
+    await user.click(screen.getByRole('link', { name: '北京大型演唱会测算-可行性研究报告.docx' }))
+    expect(downloadReportFile).toHaveBeenCalledWith(20)
+    expect(await screen.findByText('报告下载失败，请检查项目权限后重试。')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: '生成决策参考报告' }))
+    await waitFor(() => expect(generateReferenceDecisionReport).toHaveBeenCalledWith(1))
+    expect(await screen.findByRole('link', { name: '北京大型演唱会测算-决策参考报告.docx' })).toHaveAttribute('href', 'http://127.0.0.1:8000/reports/files/21')
+  })
+
+  it('labels automatic public collection results as pending human review', async () => {
+    getProject.mockResolvedValue({
+      data: { data: { id: 1, name: '公开资料项目', current_version: {} } },
+    })
+    listProjectVersions.mockResolvedValue({ data: { data: [] } })
+    listFacts.mockResolvedValue({ data: { data: [] } })
+    listEvidences.mockResolvedValue({ data: { data: [] } })
+    listAssumptions.mockResolvedValue({ data: { data: [] } })
+    listGates.mockResolvedValue({ data: { data: [] } })
+    listRisks.mockResolvedValue({ data: { data: [] } })
+    listTasks.mockResolvedValue({ data: { data: [] } })
+    listExternalDataJobs.mockResolvedValue({
+      data: {
+        data: [{
+          id: 91,
+          query: '测试艺人 杭州',
+          provider: 'baidu_search',
+          purpose: 'public_collection',
+          status: 'completed',
+          parameters: { run_date: '2026-12-11' },
+          result: { item_count: 3 },
+        }],
+      },
+    })
+
+    renderProjectDetail()
+
+    expect(await screen.findByText('公开资料采集与抓取任务')).toBeInTheDocument()
+    expect(screen.getByText('自动公开采集 · 2026-12-11 · 待核验 · 3 条资料')).toBeInTheDocument()
   })
 })

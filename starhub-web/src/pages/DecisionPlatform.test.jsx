@@ -5,11 +5,16 @@ import { afterEach, expect, it, vi } from 'vitest'
 import DecisionPlatform from './DecisionPlatform'
 import { getDecisionWorkspace, decisionMutation } from '../decisionApi'
 
-vi.mock('../decisionApi', () => ({ getDecisionWorkspace: vi.fn(), decisionMutation: vi.fn(), calculateDecisionScenarios: vi.fn() }))
+vi.mock('../decisionApi', () => ({ getDecisionWorkspace: vi.fn(), decisionMutation: vi.fn(), calculateDecisionScenarios: vi.fn(), getProductSupplement: vi.fn().mockResolvedValue({ data: { data: { configs: [], assessments: [], catalog: {} } } }), supplementMutation: vi.fn() }))
 afterEach(() => { cleanup(); vi.clearAllMocks() })
 const config = { thresholds: { comprehensive_breakeven: .5, stop_loss: .3, public_sale: .85, artist_fee: .6, presale: .5, large_spend: null, application_days: 60, permit_days: 14 }, dimensions: [], conditions: [] }
 const data = (extra = {}) => ({ projects: [], records: [], stream: [], calendar: [], shows: [], cities: [], default_config: config, rules: [], ...extra })
 const renderPage = (role = 'B', mode = 'decision') => render(<MemoryRouter><DecisionPlatform role={role} mode={mode} /></MemoryRouter>)
+it('explains a decision workspace permission failure',async()=>{
+  getDecisionWorkspace.mockRejectedValueOnce({response:{status:403}})
+  renderPage()
+  expect(await screen.findByText('当前账号没有查看决策工作台的权限，请联系管理员。')).toBeInTheDocument()
+})
 
 it('shows configuration gaps without invented scores and renders report redlines', async () => {
   getDecisionWorkspace.mockResolvedValue({ data: { data: data({ projects: [{ id: 3, name: '真实项目', stage: 'initiation', reports: [

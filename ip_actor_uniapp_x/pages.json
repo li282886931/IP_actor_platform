@@ -1,0 +1,978 @@
+{
+  "pages": [
+    {
+      "path": "pages/x00/index",
+      "style": {
+        "navigationBarTitleText": "协议与账号登录"
+      }
+    },
+    {
+      "path": "pages/b01/index",
+      "style": {
+        "navigationBarTitleText": "首页 · 开始一个意向"
+      }
+    },
+    {
+      "path": "pages/b03/index",
+      "style": {
+        "navigationBarTitleText": "场馆选择与回填"
+      }
+    },
+    {
+      "path": "pages/b04/index",
+      "style": {
+        "navigationBarTitleText": "三情景测算"
+      }
+    },
+    {
+      "path": "pages/b05/index",
+      "style": {
+        "navigationBarTitleText": "风险摘要"
+      }
+    },
+    {
+      "path": "pages/b06/index",
+      "style": {
+        "navigationBarTitleText": "报告与分享"
+      }
+    },
+    {
+      "path": "pages/b07/index",
+      "style": {
+        "navigationBarTitleText": "演后实绩"
+      }
+    },
+    {
+      "path": "pages/b08/index",
+      "style": {
+        "navigationBarTitleText": "复盘与版本对照"
+      }
+    },
+    {
+      "path": "pages/i01/index",
+      "style": {
+        "navigationBarTitleText": "资方概览"
+      }
+    },
+    {
+      "path": "pages/i02/index",
+      "style": {
+        "navigationBarTitleText": "项目尽调与回报"
+      }
+    },
+    {
+      "path": "pages/i03/index",
+      "style": {
+        "navigationBarTitleText": "投资意见草稿"
+      }
+    },
+    {
+      "path": "pages/i04/index",
+      "style": {
+        "navigationBarTitleText": "投资意见已发送"
+      }
+    },
+    {
+      "path": "pages/br01/index",
+      "style": {
+        "navigationBarTitleText": "品牌方概览"
+      }
+    },
+    {
+      "path": "pages/br02/index",
+      "style": {
+        "navigationBarTitleText": "受众与合作权益"
+      }
+    },
+    {
+      "path": "pages/br03/index",
+      "style": {
+        "navigationBarTitleText": "品牌需求草稿"
+      }
+    },
+    {
+      "path": "pages/br04/index",
+      "style": {
+        "navigationBarTitleText": "品牌需求已发送"
+      }
+    },
+    {
+      "path": "pages/g01/index",
+      "style": {
+        "navigationBarTitleText": "政府／文旅概览"
+      }
+    },
+    {
+      "path": "pages/g02/index",
+      "style": {
+        "navigationBarTitleText": "报批与安全材料"
+      }
+    },
+    {
+      "path": "pages/g03/index",
+      "style": {
+        "navigationBarTitleText": "项目补件要求"
+      }
+    },
+    {
+      "path": "pages/g04/index",
+      "style": {
+        "navigationBarTitleText": "补件要求已发送"
+      }
+    },
+    {
+      "path": "pages/a01/index",
+      "style": {
+        "navigationBarTitleText": "艺人概览"
+      }
+    },
+    {
+      "path": "pages/a02/index",
+      "style": {
+        "navigationBarTitleText": "演出邀请与履约"
+      }
+    },
+    {
+      "path": "pages/a03/index",
+      "style": {
+        "navigationBarTitleText": "提交履约结果"
+      }
+    },
+    {
+      "path": "pages/a04/index",
+      "style": {
+        "navigationBarTitleText": "任务结果已提交"
+      }
+    },
+    {
+      "path": "pages/c01/index",
+      "style": {
+        "navigationBarTitleText": "观众概览"
+      }
+    },
+    {
+      "path": "pages/c02/index",
+      "style": {
+        "navigationBarTitleText": "公开演出详情"
+      }
+    },
+    {
+      "path": "pages/c03/index",
+      "style": {
+        "navigationBarTitleText": "确认预约登记"
+      }
+    },
+    {
+      "path": "pages/c04/index",
+      "style": {
+        "navigationBarTitleText": "预约登记成功"
+      }
+    },
+    {
+      "path": "pages/x01/index",
+      "style": {
+        "navigationBarTitleText": "项目权限不足"
+      }
+    },
+    {
+      "path": "pages/i07/index",
+      "style": {
+        "navigationBarTitleText": "投资回报与现金流测算"
+      }
+    },
+    {
+      "path": "pages/br06/index",
+      "style": {
+        "navigationBarTitleText": "权益估值与效果复盘"
+      }
+    },
+    {
+      "path": "pages/g06/index",
+      "style": {
+        "navigationBarTitleText": "资产盘活与成效核验"
+      }
+    },
+    {
+      "path": "pages/a06/index",
+      "style": {
+        "navigationBarTitleText": "动态作品与成长"
+      }
+    },
+    {
+      "path": "pages/c06/index",
+      "style": {
+        "navigationBarTitleText": "年度计划与公开足迹"
+      }
+    },
+    {
+      "path": "pages/b09/index",
+      "style": {
+        "navigationBarTitleText": "调查问卷配置与发布"
+      }
+    },
+    {
+      "path": "pages/b10/index",
+      "style": {
+        "navigationBarTitleText": "执行待办与验收"
+      }
+    },
+    {
+      "path": "pages/b02/index",
+      "style": {
+        "navigationBarTitleText": "说清意向 · 第一步"
+      }
+    },
+    {
+      "path": "pages/b11/index",
+      "style": {
+        "navigationBarTitleText": "首页 · 继续已保存意向"
+      }
+    },
+    {
+      "path": "pages/i08/index",
+      "style": {
+        "navigationBarTitleText": "投资评估指引与结果"
+      }
+    },
+    {
+      "path": "pages/br07/index",
+      "style": {
+        "navigationBarTitleText": "品牌合作指引与结果"
+      }
+    },
+    {
+      "path": "pages/g07/index",
+      "style": {
+        "navigationBarTitleText": "城市项目指引与结果"
+      }
+    },
+    {
+      "path": "pages/a07/index",
+      "style": {
+        "navigationBarTitleText": "艺人履约指引与结果"
+      }
+    },
+    {
+      "path": "pages/c07/index",
+      "style": {
+        "navigationBarTitleText": "观演指引与匹配结果"
+      }
+    },
+    {
+      "path": "pages/ad04/index",
+      "style": {
+        "navigationBarTitleText": "root 管理工作台"
+      }
+    },
+    {
+      "path": "pages/b12/index",
+      "style": {
+        "navigationBarTitleText": "第一份判断 · 第二步"
+      }
+    },
+    {
+      "path": "pages/b13/index",
+      "style": {
+        "navigationBarTitleText": "决定下一步 · 第三步"
+      }
+    },
+    {
+      "path": "pages/b14/index",
+      "style": {
+        "navigationBarTitleText": "三策三情景明细"
+      }
+    },
+    {
+      "path": "pages/b15/index",
+      "style": {
+        "navigationBarTitleText": "v5五项红线检查"
+      }
+    },
+    {
+      "path": "pages/b16/index",
+      "style": {
+        "navigationBarTitleText": "补充五项硬否决"
+      }
+    },
+    {
+      "path": "pages/b17/index",
+      "style": {
+        "navigationBarTitleText": "城市档期与艺人双权重比较"
+      }
+    },
+    {
+      "path": "pages/b18/index",
+      "style": {
+        "navigationBarTitleText": "票价加场与取消损失试算"
+      }
+    },
+    {
+      "path": "pages/b19/index",
+      "style": {
+        "navigationBarTitleText": "评分解释与五层风险派单"
+      }
+    },
+    {
+      "path": "pages/b20/index",
+      "style": {
+        "navigationBarTitleText": "附件解析与报告版本留痕"
+      }
+    },
+    {
+      "path": "pages/b21/index",
+      "style": {
+        "navigationBarTitleText": "八步推进与报批付款卡点"
+      }
+    },
+    {
+      "path": "pages/b22/index",
+      "style": {
+        "navigationBarTitleText": "风险监测与预警关闭复核"
+      }
+    },
+    {
+      "path": "pages/b23/index",
+      "style": {
+        "navigationBarTitleText": "负责人决策与签署条件"
+      }
+    },
+    {
+      "path": "pages/b24/index",
+      "style": {
+        "navigationBarTitleText": "实绩归因与模型回写审批"
+      }
+    },
+    {
+      "path": "pages/b25/index",
+      "style": {
+        "navigationBarTitleText": "文字描述与草稿确认"
+      }
+    },
+    {
+      "path": "pages/ad05/index",
+      "style": {
+        "navigationBarTitleText": "来源核验与案例艺人资料"
+      }
+    },
+    {
+      "path": "pages/i09/index",
+      "style": {
+        "navigationBarTitleText": "独立尽调与票务回执核对"
+      }
+    },
+    {
+      "path": "pages/br08/index",
+      "style": {
+        "navigationBarTitleText": "品牌受众匹配与合作筛选"
+      }
+    },
+    {
+      "path": "pages/a08/index",
+      "style": {
+        "navigationBarTitleText": "艺人资料作品与粉丝活动"
+      }
+    },
+    {
+      "path": "pages/g08/index",
+      "style": {
+        "navigationBarTitleText": "场馆资产与城市承接条件"
+      }
+    },
+    {
+      "path": "pages/c08/index",
+      "style": {
+        "navigationBarTitleText": "官方票夹与售后入口"
+      }
+    },
+    {
+      "path": "pages/c09/index",
+      "style": {
+        "navigationBarTitleText": "年度观演计划与关注"
+      }
+    },
+    {
+      "path": "pages/b26/index",
+      "style": {
+        "navigationBarTitleText": "版权清权与报批凭证"
+      }
+    },
+    {
+      "path": "pages/ad06/index",
+      "style": {
+        "navigationBarTitleText": "合规边界与外部能力清单"
+      }
+    },
+    {
+      "path": "pages/b02a/index",
+      "style": {
+        "navigationBarTitleText": "按需补充 · 场馆与档期"
+      }
+    },
+    {
+      "path": "pages/b02b/index",
+      "style": {
+        "navigationBarTitleText": "按需补充 · 艺人与版权"
+      }
+    },
+    {
+      "path": "pages/b02c/index",
+      "style": {
+        "navigationBarTitleText": "按需补充 · 成本与资金"
+      }
+    },
+    {
+      "path": "pages/b02d/index",
+      "style": {
+        "navigationBarTitleText": "意向工作区 · 按需补充"
+      }
+    },
+    {
+      "path": "pages/b27/index",
+      "style": {
+        "navigationBarTitleText": "演唱会落地条件"
+      }
+    },
+    {
+      "path": "pages/b28/index",
+      "style": {
+        "navigationBarTitleText": "报批安全与版权"
+      }
+    },
+    {
+      "path": "pages/b29/index",
+      "style": {
+        "navigationBarTitleText": "当前关键资料与协作"
+      }
+    },
+    {
+      "path": "pages/ad07/index",
+      "style": {
+        "navigationBarTitleText": "接入确认清单·1"
+      }
+    },
+    {
+      "path": "pages/ad07a/index",
+      "style": {
+        "navigationBarTitleText": "接入确认清单·2"
+      }
+    },
+    {
+      "path": "pages/ad08/index",
+      "style": {
+        "navigationBarTitleText": "接入确认清单·3"
+      }
+    },
+    {
+      "path": "pages/ad08a/index",
+      "style": {
+        "navigationBarTitleText": "接入确认清单·4"
+      }
+    },
+    {
+      "path": "pages/ad10/index",
+      "style": {
+        "navigationBarTitleText": "T01 报告导出与分享"
+      }
+    },
+    {
+      "path": "pages/ad11/index",
+      "style": {
+        "navigationBarTitleText": "T02 资金监管与放款"
+      }
+    },
+    {
+      "path": "pages/ad12/index",
+      "style": {
+        "navigationBarTitleText": "T03 粉丝活动与直播"
+      }
+    },
+    {
+      "path": "pages/ad13/index",
+      "style": {
+        "navigationBarTitleText": "T04 用途授权与撤回"
+      }
+    },
+    {
+      "path": "pages/ad14/index",
+      "style": {
+        "navigationBarTitleText": "T05 官方购票与候补"
+      }
+    },
+    {
+      "path": "pages/ad15/index",
+      "style": {
+        "navigationBarTitleText": "T06 订单同步与退改"
+      }
+    },
+    {
+      "path": "pages/ad16/index",
+      "style": {
+        "navigationBarTitleText": "T07 动态风险监测"
+      }
+    },
+    {
+      "path": "pages/ad17/index",
+      "style": {
+        "navigationBarTitleText": "T08 规则校准与回测"
+      }
+    },
+    {
+      "path": "pages/ad18/index",
+      "style": {
+        "navigationBarTitleText": "T09 计算与报告性能"
+      }
+    },
+    {
+      "path": "pages/ad19/index",
+      "style": {
+        "navigationBarTitleText": "T10 十项实证资料"
+      }
+    },
+    {
+      "path": "pages/ad20/index",
+      "style": {
+        "navigationBarTitleText": "T11 数据飞轮与高定"
+      }
+    },
+    {
+      "path": "pages/ad21/index",
+      "style": {
+        "navigationBarTitleText": "T12 盈利赔本概率"
+      }
+    },
+    {
+      "path": "pages/ad22/index",
+      "style": {
+        "navigationBarTitleText": "T13 信用与担保主张"
+      }
+    },
+    {
+      "path": "pages/ad23/index",
+      "style": {
+        "navigationBarTitleText": "Q1 净票房率口径"
+      }
+    },
+    {
+      "path": "pages/ad24/index",
+      "style": {
+        "navigationBarTitleText": "Q2 增量价值与收费"
+      }
+    },
+    {
+      "path": "pages/ad25/index",
+      "style": {
+        "navigationBarTitleText": "Q3 招商佣金与定价"
+      }
+    },
+    {
+      "path": "pages/ad26/index",
+      "style": {
+        "navigationBarTitleText": "Q4 AI合同与融资边界"
+      }
+    },
+    {
+      "path": "pages/b27a/index",
+      "style": {
+        "navigationBarTitleText": "预算补录与八类成本明细"
+      }
+    },
+    {
+      "path": "pages/b27b/index",
+      "style": {
+        "navigationBarTitleText": "分项成本补录展开态"
+      }
+    },
+    {
+      "path": "pages/ad01/index",
+      "style": {
+        "navigationBarTitleText": "创建角色账号"
+      }
+    },
+    {
+      "path": "pages/ad02/index",
+      "style": {
+        "navigationBarTitleText": "数据接入与核验"
+      }
+    },
+    {
+      "path": "pages/ad03/index",
+      "style": {
+        "navigationBarTitleText": "项目职责授权"
+      }
+    },
+    {
+      "path": "pages/b30/index",
+      "style": {
+        "navigationBarTitleText": "开票准备与规则闸门"
+      }
+    },
+    {
+      "path": "pages/b31/index",
+      "style": {
+        "navigationBarTitleText": "场馆席位与票档配额"
+      }
+    },
+    {
+      "path": "pages/b32/index",
+      "style": {
+        "navigationBarTitleText": "官方渠道发布与回执"
+      }
+    },
+    {
+      "path": "pages/b33/index",
+      "style": {
+        "navigationBarTitleText": "实时销售与渠道归因"
+      }
+    },
+    {
+      "path": "pages/b34/index",
+      "style": {
+        "navigationBarTitleText": "候补回流与限时购买"
+      }
+    },
+    {
+      "path": "pages/b34a/index",
+      "style": {
+        "navigationBarTitleText": "候补超时与退款异常状态"
+      }
+    },
+    {
+      "path": "pages/b35/index",
+      "style": {
+        "navigationBarTitleText": "订单退改争议与结算对账"
+      }
+    },
+    {
+      "path": "pages/b35a/index",
+      "style": {
+        "navigationBarTitleText": "退款对账工单与处理回执"
+      }
+    },
+    {
+      "path": "pages/b36/index",
+      "style": {
+        "navigationBarTitleText": "现场核销与重复票异常"
+      }
+    },
+    {
+      "path": "pages/b36a/index",
+      "style": {
+        "navigationBarTitleText": "核销重复与加载失败处理"
+      }
+    },
+    {
+      "path": "pages/b37/index",
+      "style": {
+        "navigationBarTitleText": "推广链接与活动归因"
+      }
+    },
+    {
+      "path": "pages/b38/index",
+      "style": {
+        "navigationBarTitleText": "授权联系资料与用途撤回"
+      }
+    },
+    {
+      "path": "pages/b39/index",
+      "style": {
+        "navigationBarTitleText": "票务实绩与演后复盘"
+      }
+    },
+    {
+      "path": "pages/b40/index",
+      "style": {
+        "navigationBarTitleText": "决策报告输入与固定版本"
+      }
+    },
+    {
+      "path": "pages/b40a/index",
+      "style": {
+        "navigationBarTitleText": "报告生成进度与结果清洗"
+      }
+    },
+    {
+      "path": "pages/b40b/index",
+      "style": {
+        "navigationBarTitleText": "报告生成失败与保留输入"
+      }
+    },
+    {
+      "path": "pages/b40c/index",
+      "style": {
+        "navigationBarTitleText": "已存档报告与权限分享"
+      }
+    },
+    {
+      "path": "pages/i10/index",
+      "style": {
+        "navigationBarTitleText": "资金监管与分账回执"
+      }
+    },
+    {
+      "path": "pages/i11/index",
+      "style": {
+        "navigationBarTitleText": "退出与止损预案审批"
+      }
+    },
+    {
+      "path": "pages/br09/index",
+      "style": {
+        "navigationBarTitleText": "客群画像与样本来源"
+      }
+    },
+    {
+      "path": "pages/br10/index",
+      "style": {
+        "navigationBarTitleText": "权益估值与现金实物拆分"
+      }
+    },
+    {
+      "path": "pages/br11/index",
+      "style": {
+        "navigationBarTitleText": "品牌ROI与权益交付复盘"
+      }
+    },
+    {
+      "path": "pages/a09/index",
+      "style": {
+        "navigationBarTitleText": "同行对比与评分解释"
+      }
+    },
+    {
+      "path": "pages/a10/index",
+      "style": {
+        "navigationBarTitleText": "城市巡演机会与需求信号"
+      }
+    },
+    {
+      "path": "pages/g09/index",
+      "style": {
+        "navigationBarTitleText": "文旅消费与补贴成效核验"
+      }
+    },
+    {
+      "path": "pages/c10/index",
+      "style": {
+        "navigationBarTitleText": "发现演出与城市筛选"
+      }
+    },
+    {
+      "path": "pages/c11/index",
+      "style": {
+        "navigationBarTitleText": "观演年历与提醒状态"
+      }
+    },
+    {
+      "path": "pages/c12/index",
+      "style": {
+        "navigationBarTitleText": "官方购票与本人订单回执"
+      }
+    },
+    {
+      "path": "pages/c13/index",
+      "style": {
+        "navigationBarTitleText": "本人候补与退改进度"
+      }
+    },
+    {
+      "path": "pages/c14/index",
+      "style": {
+        "navigationBarTitleText": "现场签到与分享预览"
+      }
+    },
+    {
+      "path": "pages/ad27/index",
+      "style": {
+        "navigationBarTitleText": "票务渠道授权与同步状态"
+      }
+    },
+    {
+      "path": "pages/h01/index",
+      "style": {
+        "navigationBarTitleText": "Harness 数据调用架构"
+      }
+    },
+    {
+      "path": "pages/h02/index",
+      "style": {
+        "navigationBarTitleText": "Harness 工具权限与调用状态"
+      }
+    },
+    {
+      "path": "pages/b02-d/index",
+      "style": {
+        "navigationBarTitleText": "补充描述与附件 · 按需打开"
+      }
+    },
+    {
+      "path": "pages/b04-d/index",
+      "style": {
+        "navigationBarTitleText": "三情景测算 · 抽屉展开"
+      }
+    },
+    {
+      "path": "pages/b15-d/index",
+      "style": {
+        "navigationBarTitleText": "v5五项红线检查 · 抽屉展开"
+      }
+    },
+    {
+      "path": "pages/b17-d/index",
+      "style": {
+        "navigationBarTitleText": "城市档期与艺人双权重比较 · 抽屉展开"
+      }
+    },
+    {
+      "path": "pages/b21-d/index",
+      "style": {
+        "navigationBarTitleText": "八步推进与报批付款卡点 · 抽屉展开"
+      }
+    },
+    {
+      "path": "pages/b30-d/index",
+      "style": {
+        "navigationBarTitleText": "开票准备与规则闸门 · 抽屉展开"
+      }
+    },
+    {
+      "path": "pages/b33-d/index",
+      "style": {
+        "navigationBarTitleText": "实时销售与渠道归因 · 抽屉展开"
+      }
+    },
+    {
+      "path": "pages/b34-d/index",
+      "style": {
+        "navigationBarTitleText": "候补回流与限时购买 · 抽屉展开"
+      }
+    },
+    {
+      "path": "pages/b36-d/index",
+      "style": {
+        "navigationBarTitleText": "现场核销与重复票异常 · 抽屉展开"
+      }
+    },
+    {
+      "path": "pages/b39-d/index",
+      "style": {
+        "navigationBarTitleText": "票务实绩与演后复盘 · 抽屉展开"
+      }
+    },
+    {
+      "path": "pages/b40-d/index",
+      "style": {
+        "navigationBarTitleText": "决策报告输入与固定版本 · 抽屉展开"
+      }
+    },
+    {
+      "path": "pages/i09-d/index",
+      "style": {
+        "navigationBarTitleText": "独立尽调与票务回执核对 · 抽屉展开"
+      }
+    },
+    {
+      "path": "pages/br09-d/index",
+      "style": {
+        "navigationBarTitleText": "客群画像与样本来源 · 抽屉展开"
+      }
+    },
+    {
+      "path": "pages/g09-d/index",
+      "style": {
+        "navigationBarTitleText": "文旅消费与补贴成效核验 · 抽屉展开"
+      }
+    },
+    {
+      "path": "pages/a10-d/index",
+      "style": {
+        "navigationBarTitleText": "城市巡演机会与需求信号 · 抽屉展开"
+      }
+    },
+    {
+      "path": "pages/c12-d/index",
+      "style": {
+        "navigationBarTitleText": "官方购票与本人订单回执 · 抽屉展开"
+      }
+    },
+    {
+      "path": "pages/ad27-d/index",
+      "style": {
+        "navigationBarTitleText": "票务渠道授权与同步状态 · 抽屉展开"
+      }
+    },
+    {
+      "path": "pages/h01-d/index",
+      "style": {
+        "navigationBarTitleText": "Harness 数据调用架构 · 抽屉展开"
+      }
+    },
+    {
+      "path": "pages/b30-f1/index",
+      "style": {
+        "navigationBarTitleText": "附件已选待上传 · 抽屉展开"
+      }
+    },
+    {
+      "path": "pages/b30-f2/index",
+      "style": {
+        "navigationBarTitleText": "附件上传失败可重试 · 抽屉展开"
+      }
+    },
+    {
+      "path": "pages/b30-v1/index",
+      "style": {
+        "navigationBarTitleText": "语音录音中 · 抽屉展开"
+      }
+    },
+    {
+      "path": "pages/b30-v2/index",
+      "style": {
+        "navigationBarTitleText": "语音转写待确认 · 抽屉展开"
+      }
+    },
+    {
+      "path": "pages/i07a/index",
+      "style": {
+        "navigationBarTitleText": "现金流凭证录入"
+      }
+    },
+    {
+      "path": "pages/b12a/index",
+      "style": {
+        "navigationBarTitleText": "读取资料 · 进度状态"
+      }
+    },
+    {
+      "path": "pages/b12b/index",
+      "style": {
+        "navigationBarTitleText": "读取失败 · 保留意向重试"
+      }
+    },
+    {
+      "path": "pages/b13a/index",
+      "style": {
+        "navigationBarTitleText": "已保存意向 · 稍后继续"
+      }
+    },
+    {
+      "path": "pages/b02-f1/index",
+      "style": {
+        "navigationBarTitleText": "补充资料 · 已选附件"
+      }
+    },
+    {
+      "path": "pages/chat/index",
+      "style": {
+        "navigationStyle": "custom",
+        "navigationBarTitleText": "对话问答",
+        "disableScroll": true
+      }
+    }
+  ],
+  "globalStyle": {
+    "navigationBarTextStyle": "black",
+    "navigationBarBackgroundColor": "#EAF1FC",
+    "backgroundColor": "#EAF1FC",
+    "enableUcssReset": false
+  }
+}

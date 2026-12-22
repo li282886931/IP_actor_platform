@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { collaborationMutation, getCollaboration } from '../collaborationApi'
+import { loadErrorMessage } from '../utils/loadErrorMessage'
+import { apiErrorMessage } from '../httpClient'
 
 export const titles = { Admin: '授权与异常协作', B: '项目执行协作', Brand: '品牌合作协作', G: '材料核验协作', Investor: '投资评估协作', Artist: '艺人履约协作', C: '收藏与预约' }
 export const kinds = { invitation: '合作邀请', brand_demand: '品牌需求', rights: '合作权益', supplement: '补充材料', official_result: '审批结果登记', impact: '实际成效登记', investment: '投资意见', profile_change: '资料修改申请', incident: '异常分派', task: '执行任务' }
@@ -71,12 +73,12 @@ export function PayloadFields({ kind, values, onChange, prefix = '' }) {
 export function useCollaboration() {
   const [data, setData] = useState(null), [error, setError] = useState(''), [busy, setBusy] = useState(false)
   const mounted = useRef(true), sequence = useRef(0), request = useRef(null), lock = useRef(false)
-  async function reload() {
+  async function reload({ preserveError = false } = {}) {
     const id = ++sequence.current
     try {
       const response = await getCollaboration()
-      if (mounted.current && id === sequence.current) setData(response.data.data)
-    } catch (e) { if (mounted.current) setError(e.response?.data?.detail || '协作记录加载失败，请重试') }
+      if (mounted.current && id === sequence.current) { setData(response.data.data); if (!preserveError) setError('') }
+    } catch (e) { if (mounted.current && id === sequence.current) setError(loadErrorMessage(e, '协作记录')) }
   }
   useEffect(() => { mounted.current = true; reload(); return () => { mounted.current = false; sequence.current++ } }, [])
   async function mutate(path, body) {
@@ -90,9 +92,9 @@ export function useCollaboration() {
       await reload()
       return true
     } catch (e) {
-      if (mounted.current) setError(e.response?.data?.detail || e.message || '操作失败，请重试')
+      if (mounted.current) setError(apiErrorMessage(e, '操作失败，请重试'))
       if (e.response) request.current = null
-      if (e.response?.status === 409) await reload()
+      if (e.response?.status === 409) await reload({ preserveError: true })
       return false
     } finally { lock.current = false; if (mounted.current) setBusy(false) }
   }

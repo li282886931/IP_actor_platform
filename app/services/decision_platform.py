@@ -147,6 +147,14 @@ def evaluate_conditions(metrics, thresholds, conditions):
 
 
 def evaluate_decision(inputs, config):
+    result = _evaluate_decision(inputs, config)
+    if inputs.get('connected_data') is not None:
+        result['connected_data'] = inputs['connected_data']
+        result['data_review_required'] = bool(inputs['connected_data'].get('pending_count'))
+    return result
+
+
+def _evaluate_decision(inputs, config):
     # Stored pre-catalog reports keep both the original computation and exact result shape.
     extended_conditions = any(c.get("compare_field") or c.get("threshold_ref") or c.get("applies_when")
                               for c in config.get("conditions", []))

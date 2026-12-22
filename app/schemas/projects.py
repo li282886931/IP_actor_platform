@@ -39,6 +39,7 @@ class ProjectWorkEventIn(BaseModel):
 
 
 class ProjectAnalysisJobIn(BaseModel):
+    use_ai: bool = False
     version_id: Optional[int] = None
     purpose: Optional[str] = ''
     parameters: Optional[dict] = None

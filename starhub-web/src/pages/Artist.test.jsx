@@ -15,6 +15,23 @@ describe('Artist', () => {
     vi.clearAllMocks()
   })
 
+  it('shows sourced rankings and does not represent missing metrics as measured zeroes', async () => {
+    searchArtist.mockResolvedValue({ data: { data: [{
+      id: 8, name: '排名乐队', heat_score: 0, fan_count: '0', risk_level: 0, profile: {
+        public_ranking: { kind: 'band', rank: 3, as_of: '2026-12-01', source_url: 'https://example.org/chart' },
+        public_references: [{ title: '巡演公告', source_url: 'https://example.org/notice' }],
+      },
+    }] } })
+    const user = userEvent.setup()
+    render(<Artist />)
+    await user.type(screen.getByPlaceholderText(/周杰伦/), '排名乐队')
+    await user.click(await screen.findByRole('button', { name: '选择 排名乐队' }))
+    expect(screen.getByText(/乐队 · 第 3 名/)).toHaveTextContent('待核验')
+    expect(screen.getByRole('link', { name: '原始榜单' })).toHaveAttribute('href', 'https://example.org/chart')
+    expect(screen.getAllByText('暂无记录')).toHaveLength(3)
+    expect(screen.queryByText('演出建议')).not.toBeInTheDocument()
+  })
+
   it('shows a visible error when artist search fails', async () => {
     searchArtist.mockRejectedValue(new Error('offline'))
     const user = userEvent.setup()

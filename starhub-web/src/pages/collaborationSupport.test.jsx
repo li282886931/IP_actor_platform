@@ -20,6 +20,15 @@ it('renders nested values safely as Chinese parameter labels', () => {
   expect(screen.getByText('金额（元）')).toBeInTheDocument()
   expect(screen.queryByText('[object Object]')).not.toBeInTheDocument()
 })
+it('clears a permission error after a successful collaboration retry',async()=>{
+  api.getCollaboration.mockRejectedValueOnce({response:{status:403}}).mockResolvedValueOnce({data:{data:{items:[]}}})
+  function Example(){const {data,error,reload}=useCollaboration();return <>{error&&<p role="alert">{error}</p>}<button onClick={reload}>重试</button>{data&&<p>记录已加载</p>}</>}
+  render(<Example />)
+  expect(await screen.findByRole('alert')).toHaveTextContent('当前账号没有查看协作记录的权限，请联系管理员。')
+  await userEvent.click(screen.getByRole('button',{name:'重试'}))
+  expect(await screen.findByText('记录已加载')).toBeInTheDocument()
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+})
 it('reuses the same idempotency key on network failure and allows an explicit retry', async () => {
   api.collaborationMutation.mockRejectedValueOnce(new Error('网络连接断开')).mockResolvedValueOnce({})
   function Example() {

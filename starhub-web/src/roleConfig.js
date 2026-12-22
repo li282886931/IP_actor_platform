@@ -1,3 +1,5 @@
+import penManifest from './pen/manifest.json'
+import { canVisit } from '../../ip_actor_uniapp_x/services/domain'
 const item = (to, label, short) => ({ to, label, short })
 export const roleMeta = {
   Admin: { label: 'root 管理员', title: '创建角色账号', desc: '为主办方、品牌方、政府／文旅、观众、资方和艺人创建账号' },
@@ -41,6 +43,7 @@ export function roleFromUser(user) {
   return roleMeta[value] ? value : null
 }
 export function canAccessRoute(role, path) {
+  if (path.startsWith('/workbench/')) return canVisit(penManifest.web.find(p => p.code === path.split('/')[2]), { group_code: role })
   if (navigationByRole[role]?.some(i => i.to === path)) return true
   if (role === 'Admin') return false
   if (/^\/operations\/surveys\/[^/]+\/?$/.test(path)) return role === 'B'

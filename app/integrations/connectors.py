@@ -2,11 +2,14 @@ import os
 import re
 
 import requests
+from app.integrations.qweather import daily_forecast_url
 
 
 MANAGED_CONNECTOR_KEYS = frozenset({
     "amap",
     "qweather",
+    "baidu_search",
+    "volcengine_search",
     "agent_api",
     "mcp_web",
     "custom_rest_api",
@@ -74,10 +77,13 @@ def fetch_amap_venue_search(credential: str, parameters: dict, http_get):
 
 def fetch_qweather_daily_forecast(credential: str, parameters: dict, http_get):
     location = (parameters.get("location") or "").strip()
+    url = daily_forecast_url()
     response = http_get(
-        "https://devapi.qweather.com/v7/weather/3d",
-        params={"key": credential, "location": location},
+        url,
+        params={"location": location},
+        headers={"X-QW-Api-Key": credential},
         timeout=10,
+        allow_redirects=False,
     )
     response.raise_for_status()
     payload = response.json()
@@ -85,7 +91,7 @@ def fetch_qweather_daily_forecast(credential: str, parameters: dict, http_get):
         raise ValueError("QWeather request was rejected")
     return {
         "asset_type": "weather_forecast",
-        "source_uri": "https://devapi.qweather.com/v7/weather/3d",
+        "source_uri": url,
         "operation": "daily_forecast",
         "raw_payload": payload,
         "records": [

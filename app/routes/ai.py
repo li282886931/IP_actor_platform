@@ -14,6 +14,7 @@ from fastapi import Depends
 from fastapi import Header
 from fastapi import HTTPException
 from app.services.auth import RequestContext, resolve_request_context
+from app.services.project_data import generation_data, data_prompt, append_usage
 from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 import json
@@ -52,13 +53,19 @@ def ai_generate(payload: AIGenerateIn, db: Session = Depends(get_db), context: R
     prompt = llm_integration.build_ai_generation_prompt(
         payload, generation_nonce, allow_thinking=connection.provider == 'siliconflow',
     )
+    connected_data = generation_data(db, context, payload)
+    if connected_data:
+        prompt += data_prompt(connected_data)
     cache_key = llm_integration.ai_generation_cache_key(
         payload, generation_nonce, tenant_id=context.tenant.id, user_id=context.user.id,
         model_namespace=connection.cache_namespace,
     )
+    if connected_data:
+        cache_key += ':' + connected_data['fingerprint']
     cached_generation = redis_get_json(cache_key)
     if cached_generation and cached_generation.get('status') == 'completed' and cached_generation.get('result'):
-        return json_ok({"result": cached_generation.get('result'), "cache_hit": True})
+        return json_ok({"result": cached_generation.get('result'), "cache_hit": True,
+                        **({'connected_data': connected_data} if connected_data is not None else {})})
 
     result_text = None
 
@@ -176,6 +183,7 @@ def ai_generate(payload: AIGenerateIn, db: Session = Depends(get_db), context: R
 按照预约期、开票期、临演期分层投放，分别强化关注、抢票和到场决策。
             """.strip()
 
+    result_text = append_usage(result_text, connected_data)
     try:
         generation = AIGeneration(
             type=payload.type, prompt=prompt, result=result_text,
@@ -188,7 +196,7 @@ def ai_generate(payload: AIGenerateIn, db: Session = Depends(get_db), context: R
         db.rollback()
         print('Failed to save AI generation:', exc)
 
-    return json_ok({"result": result_text})
+    return json_ok({"result": result_text, **({'connected_data': connected_data} if connected_data is not None else {})})
 
 @router.post('/ai/generate/stream')
 def ai_generate_stream(payload: AIGenerateIn, db: Session = Depends(get_db), context: RequestContext = Depends(generation_context)):
@@ -201,10 +209,15 @@ def ai_generate_stream(payload: AIGenerateIn, db: Session = Depends(get_db), con
     prompt = llm_integration.build_ai_generation_prompt(
         payload, generation_nonce, allow_thinking=connection.provider == 'siliconflow',
     )
+    connected_data = generation_data(db, context, payload)
+    if connected_data:
+        prompt += data_prompt(connected_data)
     cache_key = llm_integration.ai_generation_cache_key(
         payload, generation_nonce, tenant_id=context.tenant.id, user_id=context.user.id,
         model_namespace=connection.cache_namespace,
     )
+    if connected_data:
+        cache_key += ':' + connected_data['fingerprint']
 
     def event_stream():
         chunks = []
@@ -216,7 +229,7 @@ def ai_generate_stream(payload: AIGenerateIn, db: Session = Depends(get_db), con
         cached_generation = redis_get_json(cache_key)
         if cached_generation and cached_generation.get('status') == 'completed' and cached_generation.get('result'):
             yield llm_integration.sse_event('progress', {"message": "命中 Redis 生成缓存"})
-            yield llm_integration.sse_event('final', {"result": cached_generation.get('result'), "cache_hit": True})
+            yield llm_integration.sse_event('final', {"result": cached_generation.get('result'), "cache_hit": True, "connected_data": connected_data})
             return
 
         yield llm_integration.sse_event('progress', {
@@ -224,7 +237,7 @@ def ai_generate_stream(payload: AIGenerateIn, db: Session = Depends(get_db), con
         })
         if not connection.url:
             fallback = fallback_ai_generate_result(payload, db, context)
-            yield llm_integration.sse_event('final', {"result": fallback})
+            yield llm_integration.sse_event('final', {"result": fallback, "connected_data": connected_data})
             return
 
         try:
@@ -292,6 +305,7 @@ def ai_generate_stream(payload: AIGenerateIn, db: Session = Depends(get_db), con
             result_text = fallback_ai_generate_result(payload, db, context)
             saved_by_fallback = True
         if not saved_by_fallback:
+            result_text = append_usage(result_text, connected_data)
             try:
                 generation = AIGeneration(
                     type=payload.type, prompt=prompt, result=result_text,
@@ -304,6 +318,6 @@ def ai_generate_stream(payload: AIGenerateIn, db: Session = Depends(get_db), con
                 db.rollback()
                 print('Failed to save AI generation stream:', exc)
         yield llm_integration.sse_event('progress', {"message": "内容已整理完成"})
-        yield llm_integration.sse_event('final', {"result": result_text})
+        yield llm_integration.sse_event('final', {"result": result_text, "connected_data": connected_data})
 
     return StreamingResponse(event_stream(), media_type='text/event-stream; charset=utf-8')

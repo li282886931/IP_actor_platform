@@ -17,6 +17,7 @@ from app.schemas.decision_platform import (
 from app.schemas.collaboration import RequestIn
 from app.services.decision_catalog import builtin_catalog
 from app.services.auth import resolve_request_context
+from app.services.project_data import build_project_data, snapshot_access
 from app.services.collaboration import history, mutate, project_access, serialize
 from app.services.decision_platform import DEFAULT_CONFIG, calculate_record, calculate_scenarios, evaluate_decision
 
@@ -69,6 +70,7 @@ def report_access(db, ctx, report_id, *, manage=False):
     if not report:
         raise HTTPException(404, "报告不存在")
     project_access(db, ctx, report.project_id, duty="manage" if manage else "finance")
+    snapshot_access(db, ctx, report.inputs.get('connected_data'))
     return report
 
 
@@ -126,6 +128,7 @@ def create_report(project_id: int, body: ReportIn, db=Depends(get_db), ctx=Depen
     project = project_access(db, ctx, project_id, duty="manage")
     rule = get_rule(db, ctx, body.rule_version_id)
     inputs = body.inputs.model_dump(mode="json")
+    inputs['connected_data'] = build_project_data(db, ctx, project)
     proof(db, project.id, inputs["evidence_ids"])
     version_id = body.project_version_id or project.current_version_id
     if version_id and not db.query(ProjectVersion).filter_by(id=version_id, project_id=project.id).first():
@@ -159,6 +162,8 @@ def create_report(project_id: int, body: ReportIn, db=Depends(get_db), ctx=Depen
 def latest_report(project_id: int, db=Depends(get_db), ctx=Depends(context)):
     project_access(db, ctx, project_id, duty="finance")
     row = db.query(DecisionReport).filter_by(project_id=project_id).order_by(DecisionReport.id.desc()).first()
+    if row:
+        snapshot_access(db, ctx, row.inputs.get('connected_data'))
     return json_ok(serialize(row) if row else None)
 
 

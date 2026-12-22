@@ -1,0 +1,4 @@
+# Development-only reconstruction and per-page verification tools.
+# Install alongside requirements.txt; no production renderer dependency.
+fonttools>=4.69,<5
+numpy>=2.4,<3

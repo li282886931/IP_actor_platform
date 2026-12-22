@@ -146,10 +146,12 @@ def _agent_plan_screen(db: Session, context: ScreenRequestContext) -> dict:
 def _agent_chat_screen(db: Session, context: ScreenRequestContext) -> dict:
     project = _get_project(db, context)
     current_version = _get_current_version(db, project)
-    job = db.query(ProjectAnalysisJob).filter(
+    jobs = db.query(ProjectAnalysisJob).filter(
         ProjectAnalysisJob.tenant_id == context.tenant_id,
         ProjectAnalysisJob.project_id == project.id,
-    ).order_by(ProjectAnalysisJob.id.desc()).first()
+    ).order_by(ProjectAnalysisJob.id.desc()).all()
+    job = next((item for item in jobs if not (item.parameters or {}).get('use_ai')
+                or item.requested_by == context.user_id), None)
     return {
         "screen_id": "S54",
         "summary": {

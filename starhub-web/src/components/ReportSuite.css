@@ -1,0 +1,6 @@
+.report-suite .panel-heading { flex-wrap: wrap; gap: 12px; }
+.report-suite .panel-heading > div { flex: 1 1 260px; }
+.report-suite button { white-space: nowrap; }
+.report-suite ul { list-style: none; padding: 0; }
+.report-suite li { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--border, #e5e7eb); }
+.report-suite li > span { flex: 1 1 240px; }
