@@ -3,9 +3,9 @@
 .collaboration-workspace .panel { margin: 0; }
 .collab-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 18px; margin: 12px 0; }
 .collaboration-workspace label { display: grid; gap: 6px; color: var(--text-muted); font-size: 13px; }
-.collaboration-workspace input:not([type="checkbox"]), .collaboration-workspace textarea, .collaboration-workspace select { width: 100%; min-width: 0; box-sizing: border-box; background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 6px; font: inherit; padding: 9px 10px; }
+.collaboration-workspace input:not([type="checkbox"]), .collaboration-workspace textarea, .collaboration-workspace select { width: 100%; min-width: 0; box-sizing: border-box; background: var(--form-bg); color: var(--form-ink); border: 1px solid var(--form-border); border-radius: 6px; font: inherit; padding: 9px 10px; }
 .collaboration-workspace textarea { resize: vertical; line-height: 1.65; }
-.collaboration-workspace input::placeholder { color: var(--text-muted); }
+.collaboration-workspace input::placeholder { color: var(--form-placeholder); }
 .collaboration-workspace input, .collaboration-workspace textarea { caret-color: var(--gold); }
 .collaboration-workspace :focus-visible { outline: 2px solid var(--gold); outline-offset: 3px; }
 .collaboration-workspace ::selection { background: var(--gold); color: var(--surface); }
@@ -75,7 +75,7 @@
 .demand-method p { margin: 8px 0; max-width: 75ch; }
 .demand-updated { margin: 10px 0 0; line-height: 1.7; }
 .demand-notice { font-size: 13px; margin: 12px 0 0; }
-.audience-demand input { caret-color: var(--gold); color-scheme: dark; }
+.audience-demand input { caret-color: var(--gold); }
 .audience-demand ::selection { background: var(--gold); color: var(--gold-ink); }
 .audience-demand :focus-visible { outline: 2px solid var(--gold); outline-offset: 3px; }
 @media (max-width: 900px) {
@@ -90,7 +90,7 @@
   .demand-register .button { justify-self: start; }
   .audience-demand .panel-heading { gap: 12px; }
 }
-.role-workspace select { background: var(--surface); color: var(--text); border: 1px solid var(--border); padding: 9px 12px; border-radius: 8px; max-width: 100%; }
+.role-workspace select { background: var(--form-bg); color: var(--form-ink); border: 1px solid var(--form-border); padding: 9px 12px; border-radius: 8px; max-width: 100%; }
 .brand-goal-panel .panel-heading { align-items: center; }
 .personal-inbox h4 { margin: 10px 0; }
 .agenda-inbox-columns { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 24px; }
@@ -344,15 +344,10 @@ a:focus-visible {
 }
 
 .brand-mark {
-  display: grid;
-  place-items: center;
+  display: block;
   flex: 0 0 auto;
   width: 40px;
   height: 40px;
-  color: var(--gold-ink);
-  background: linear-gradient(145deg, #f0d678, var(--gold) 52%, var(--gold-deep));
-  border-radius: 11px;
-  box-shadow: 0 6px 18px rgba(212, 175, 55, 0.28);
 }
 
 .sidebar-brand strong,
@@ -611,9 +606,9 @@ a:focus-visible {
 .field select,
 .search-field input {
   width: 100%;
-  color: var(--text);
-  background: var(--surface-inset);
-  border: 1px solid var(--border-strong);
+  color: var(--form-ink);
+  background: var(--form-bg);
+  border: 1px solid var(--form-border);
   border-radius: 10px;
 }
 
@@ -625,8 +620,8 @@ a:focus-visible {
 }
 
 select option {
-  background: var(--surface);
-  color: var(--text);
+  background: var(--form-bg);
+  color: var(--form-ink);
 }
 
 .workspace-content {
@@ -1347,10 +1342,10 @@ select option {
   min-width: 0;
   height: 36px;
   padding: 0 12px;
-  color: var(--text);
+  color: var(--form-ink);
   font-size: 12.5px;
-  background: var(--surface-inset);
-  border: 1px solid var(--border);
+  background: var(--form-bg);
+  border: 1px solid var(--form-border);
   border-radius: 8px;
 }
 
@@ -1722,7 +1717,7 @@ a.module-card:hover {
 }
 
 input::placeholder {
-  color: var(--text-soft);
+  color: var(--form-placeholder);
 }
 
 input:focus,
@@ -1994,10 +1989,10 @@ select:focus {
   place-items: center;
   width: 68px;
   height: 68px;
-  color: var(--gold-ink);
+  color: #fff;
   font-size: 24px;
   font-weight: 800;
-  background: linear-gradient(145deg, #f0d678, var(--gold) 55%, var(--gold-deep));
+  background: #356bd7;
   border-radius: 13px;
 }
 
@@ -3133,9 +3128,9 @@ select:focus {
   width: 100%;
   height: 45px;
   padding: 0 13px;
-  color: var(--text);
-  background: var(--surface-inset);
-  border: 1px solid var(--border-strong);
+  color: var(--form-ink);
+  background: var(--form-bg);
+  border: 1px solid var(--form-border);
   border-radius: 10px;
 }
 
@@ -3514,10 +3509,10 @@ select:focus {
 .connector-form textarea {
   width: 100%;
   min-width: 0;
-  color: var(--text);
+  color: var(--form-ink);
   font: inherit;
-  background: var(--surface-inset);
-  border: 1px solid var(--border-strong);
+  background: var(--form-bg);
+  border: 1px solid var(--form-border);
   border-radius: 8px;
 }
 

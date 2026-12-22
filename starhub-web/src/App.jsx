@@ -3,7 +3,7 @@ import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-
 
 import Sidebar from './components/Sidebar'
 import Avatar from './components/Avatar'
-import { BrandMark, PlusIcon } from './components/icons'
+import { BRAND_MARK_URL, BrandMark, PlusIcon } from './components/icons'
 import { getAuthCaptcha, webLogin } from './api'
 import { expireSession, readStoredSession, LOGIN_PATH, SESSION_EXPIRED_EVENT, SESSION_EXPIRED_MESSAGE } from './authSession'
 import Artist from './pages/Artist'
@@ -32,7 +32,6 @@ const homeByRole = { B: BusinessWorkspace, Brand: BrandWorkspace, G: GovernmentW
 
 const FOCUS_PROJECT_CREATE_EVENT = 'starhub:focus-project-create'
 
-const APP_FAVICON_PATH = '/favicon.svg'
 const CAPTCHA_LOAD_ERROR = '验证码加载失败，请点击右侧区域重试。'
 
 function normalizeRole(value) {
@@ -251,7 +250,7 @@ export default function App() {
       document.head.appendChild(favicon)
     }
     favicon.setAttribute('type', 'image/svg+xml')
-    favicon.setAttribute('href', APP_FAVICON_PATH)
+    favicon.setAttribute('href', BRAND_MARK_URL)
   }, [])
 
   useEffect(() => {

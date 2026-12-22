@@ -1,9 +1,9 @@
 .decision-platform { min-width: 0; gap: 18px; }
 .decision-platform .panel { margin: 0; min-width: 0; }
 .decision-platform label { display: grid; gap: 6px; font-size: 13px; color: var(--text-muted); }
-.decision-platform input, .decision-platform select, .decision-platform textarea { min-width: 0; width: 100%; box-sizing: border-box; background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 9px 10px; font: inherit; caret-color: var(--gold); }
+.decision-platform input, .decision-platform select, .decision-platform textarea { min-width: 0; width: 100%; box-sizing: border-box; background: var(--form-bg); color: var(--form-ink); border: 1px solid var(--form-border); border-radius: 6px; padding: 9px 10px; font: inherit; caret-color: var(--gold); }
 .decision-platform textarea { resize: vertical; line-height: 1.6; }
-.decision-platform input::placeholder { color: var(--text-muted); }
+.decision-platform input::placeholder { color: var(--form-placeholder); }
 .decision-platform :focus-visible { outline: 2px solid var(--gold); outline-offset: 3px; }
 .decision-platform ::selection { background: var(--gold); color: var(--surface); }
 .decision-platform .button { font-size: 12px; padding: 8px 12px; }

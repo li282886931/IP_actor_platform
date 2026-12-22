@@ -1,8 +1,8 @@
 .image-studio-layout { display: grid; grid-template-columns: minmax(260px, .9fr) minmax(0, 1.1fr); gap: 24px; }
 .image-studio > .panel-heading { margin-bottom: 16px; }
 .image-studio-layout > form, .image-studio-preview { min-width: 0; }
-.image-studio textarea { resize: vertical; min-height: 110px; width: 100%; box-sizing: border-box; padding: 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--text); font: inherit; line-height: 1.6; }
-.image-studio textarea::placeholder { color: var(--text-muted); }
+.image-studio textarea { resize: vertical; min-height: 110px; width: 100%; box-sizing: border-box; padding: 12px; border: 1px solid var(--form-border); border-radius: 10px; background: var(--form-bg); color: var(--form-ink); font: inherit; line-height: 1.6; }
+.image-studio textarea::placeholder { color: var(--form-placeholder); }
 .image-studio :focus-visible { outline: 2px solid var(--gold); outline-offset: 3px; }
 .image-studio .button:disabled { opacity: .55; cursor: not-allowed; }
 .image-studio-hint, .image-studio-meta small, .image-studio-empty span { color: var(--text-muted, #94a3b8); font-size: 12px; line-height: 1.6; }

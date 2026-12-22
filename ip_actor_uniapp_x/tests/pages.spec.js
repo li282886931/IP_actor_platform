@@ -32,6 +32,7 @@ it('chat rejects a return route owned by another role',async()=>{
 it('homepage matches core prototype copy and resumes account-scoped intent',async()=>{
   store.set('ruiyin:intent:3:5',{artist_name:'真实意向艺人'})
   wrapper=mount(PenPage,{props:{code:'B01'}});await flushPromises()
+  expect(wrapper.find('.pen-brand-mark').attributes('src')).toBe('/static/brand/ruiyin.svg')
   expect(wrapper.text()).toContain('这个演出，值得继续吗？')
   expect(wrapper.text()).toContain('真实意向艺人')
   const button=wrapper.findAll('button').find(b=>b.text()==='开始判断');await button.trigger('tap')
@@ -65,6 +66,7 @@ it('network failure supplies visible retry and clears it on success',async()=>{
 })
 it('login keeps real phone authorization label and requires consent',async()=>{
   store.clear();wrapper=mount(LoginPanel);await flushPromises()
+  expect(wrapper.find('.pen-brand-mark').attributes('src')).toBe('/static/brand/ruiyin.svg')
   const button=wrapper.findAll('button').find(b=>b.text()==='手机号快捷登录')
   expect(button.attributes('open-type')).toBe('getPhoneNumber')
   expect(button.attributes('disabled')).toBeDefined()

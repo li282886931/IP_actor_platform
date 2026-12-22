@@ -8,8 +8,10 @@ page { background-color: #eaf1fc; color: #1d1d1f; font-family: -apple-system, 'P
 .pen-primary { background-color: #0066cc; color: white; border-radius: 12px; font-size: 16px; width: 100%; margin-top: 14px; padding: 4px; }
 .pen-secondary { background-color: rgba(255,255,255,.8); color: #0066cc; border-radius: 12px; font-size: 14px; margin: 10px 0 0; border: 1px solid #dae3ef; }
 .pen-field { margin: 16px 0; }
-.pen-input { background-color: rgba(255,255,255,.85); border: 1px solid #d6deeb; border-radius: 12px; padding: 14px; height: 48px; box-sizing: border-box; width: 100%; font-size: 15px; }
+.pen-input { background-color: #ffffff; color: #1d1d1f; border: 1px solid #8995a7; border-radius: 12px; padding: 14px; height: 48px; box-sizing: border-box; width: 100%; font-size: 15px; }
 .pen-textarea { height: 112px; }
+.pen-brand { display: flex; flex-direction: row; align-items: center; gap: 8px; }
+.pen-brand-mark { width: 32px; height: 32px; flex-shrink: 0; }
 .pen-row { display: flex; flex-direction: row; justify-content: space-between; align-items: center; padding: 12px 0; border-bottom: 1px solid #e2e7ef; }
 .pen-actions { display: flex; flex-direction: row; align-items: center; flex-wrap: wrap; }
 .pen-small { font-size: 12px; padding: 0 12px; line-height: 32px; margin: 4px; border-radius: 8px; }

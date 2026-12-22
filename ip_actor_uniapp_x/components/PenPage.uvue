@@ -1,7 +1,7 @@
 <template>
   <LoginPanel v-if="kind === 'login'" />
   <view v-else class="pen-page">
-    <view class="pen-row"><text class="pen-eyebrow">锐音场 · {{ roleName }}</text><button class="pen-small pen-secondary" @tap="showMenu = !showMenu">{{ showMenu ? '收起' : '全部页面' }}</button></view>
+    <view class="pen-row"><view class="pen-brand"><image class="pen-brand-mark" src="/static/brand/ruiyin.svg" mode="aspectFit" /><text class="pen-eyebrow">锐音场 · {{ roleName }}</text></view><button class="pen-small pen-secondary" @tap="showMenu = !showMenu">{{ showMenu ? '收起' : '全部页面' }}</button></view>
     <view v-if="showMenu" class="pen-glass"><text class="pen-label">{{ roleName }}工作区</text><input class="pen-input" v-model="menuKeyword" placeholder="搜索页面" /><button v-for="item in menuPages" :key="item.id" class="pen-secondary" @tap="go(item.code)">{{ item.title }}</button></view>
     <view v-if="step > 0" class="pen-steps"><view v-for="n in [1,2,3]" :key="n" :class="n <= step ? 'pen-step pen-step-active' : 'pen-step'" /></view>
     <text v-if="step > 0" class="pen-eyebrow">{{ step }} / 3 · {{ step === 1 ? '说清意向' : step === 2 ? '第一份判断' : '决定下一步' }}</text>

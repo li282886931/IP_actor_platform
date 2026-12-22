@@ -23,16 +23,6 @@ function Svg({ children, size = 22, ...props }) {
   )
 }
 
-// 品牌 X 标（参考板左上角方形场记板 X）
-export function XLogoIcon(props) {
-  return (
-    <Svg {...props}>
-      <rect x="3.5" y="3.5" width="17" height="17" rx="4.5" />
-      <path d="m8.8 8.8 6.4 6.4M15.2 8.8l-6.4 6.4" />
-    </Svg>
-  )
-}
-
 export function HomeIcon(props) {
   return (
     <Svg {...props}>
@@ -300,20 +290,7 @@ export function MetricIcon({ label = '', ...props }) {
   return <Icon {...props} />
 }
 
-export function BrandGlyph({ size = 20 }) {
-  return (
-    <XLogoIcon
-      size={size}
-      stroke="#1a1405"
-      style={{ display: 'block' }}
-    />
-  )
-}
-
+export const BRAND_MARK_URL = '/favicon.svg'
 export function BrandMark({ className = 'brand-mark' }) {
-  return (
-    <span className={className} aria-hidden="true">
-      <BrandGlyph />
-    </span>
-  )
+  return <img className={className} src={BRAND_MARK_URL} alt="" width="40" height="40" />
 }

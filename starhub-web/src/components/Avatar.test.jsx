@@ -17,6 +17,13 @@ describe('Avatar', () => {
     expect(hashName('a')).toBe(hashName('a'))
   })
 
+  it('uses only the updated non-yellow avatar palette', () => {
+    const palette = [...'ABCDEF'].map(name => avatarColor(name).bg)
+    expect(new Set(palette).size).toBe(6)
+    expect(palette).not.toContain('#d4af37')
+    expect(palette).not.toContain('#e2ab57')
+  })
+
   it('renders an inline styled circle with stable size', () => {
     const { rerender } = render(<Avatar name="张三" size={34} />)
     const avatar = screen.getByTitle('张三')

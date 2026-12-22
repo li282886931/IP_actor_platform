@@ -1,6 +1,6 @@
 <template>
   <view class="pen-page">
-    <text class="pen-eyebrow">锐音场</text>
+    <view class="pen-brand"><image class="pen-brand-mark" src="/static/brand/ruiyin.svg" mode="aspectFit" /><text class="pen-eyebrow">锐音场</text></view>
     <text class="pen-title">登录锐音场</text>
     <text class="pen-muted">请使用管理员分配的账号</text>
     <view class="pen-glass">

@@ -285,7 +285,7 @@ describe('App workbench shell', () => {
     expect(document.querySelector('.phone-frame')).not.toBeInTheDocument()
   })
 
-  it('registers the platform favicon in the browser tab', () => {
+  it('uses the same brand asset in the sidebar and browser tab', () => {
     render(
       <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
         <App />
@@ -295,6 +295,7 @@ describe('App workbench shell', () => {
     const favicon = document.head.querySelector('link[rel="icon"]')
     expect(favicon).toBeInTheDocument()
     expect(favicon?.getAttribute('href')).toBe('/favicon.svg')
+    expect(document.querySelector('.sidebar-brand img')).toHaveAttribute('src', '/favicon.svg')
   })
 
   it('keeps sidebar workspace entries clickable after login', async () => {
