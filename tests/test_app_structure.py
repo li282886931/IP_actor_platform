@@ -135,6 +135,7 @@ EXPECTED_ROUTE_SIGNATURES = {
     ("PATCH", "/connector-definitions/{definition_id}"),
     ("PATCH", "/data-sources/{source_id}"),
     ("POST", "/agent/chat"),
+    ("POST", "/agent/harness"),
     ("POST", "/ai/generate"),
     ("POST", "/ai/generate/stream"),
     ("POST", "/ai/generate/image"),

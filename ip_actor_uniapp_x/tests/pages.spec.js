@@ -86,7 +86,24 @@ it('role collaboration validates draft before writing',async()=>{
 it('assistant never analyzes without a selected project and user question',async()=>{
   wrapper=mount(DataAssistant);await flushPromises()
   await wrapper.find('.qa-send').trigger('tap');await flushPromises()
-  expect(calls.some(o=>o.url.endsWith('/agent/chat'))).toBe(false)
+  expect(calls.some(o=>o.url.endsWith('/agent/harness'))).toBe(false)
+})
+
+it('harness displays transcript and routes a confirmed value to the correct project draft',async()=>{
+  globalThis.__pageOptions={project_id:'7',return_code:'B02'}
+  uni.request=o=>{calls.push(o);o.success({statusCode:200,data:{code:0,data:{answer:'核验语音',answer_mode:'ai',voice_mode:'multimodal',transcript:'预计人数 1200 人',suggestions:[{field:'expected_attendance',value:1200,evidence:'预计人数 1200 人'}]}}})}
+  wrapper=mount(ChatPage);await flushPromises()
+  await wrapper.find('textarea').trigger('input',{detail:{value:'使用语音结果'}})
+  await wrapper.find('.qa-send').trigger('tap');await flushPromises()
+  expect(calls[0].url).toMatch(/\/agent\/harness$/)
+  expect(wrapper.text()).toContain('多模态语音分析')
+  expect(store.get('ruiyin:finance-7:3:5')).toBeUndefined()
+  await wrapper.findAll('button').find(b=>b.text().startsWith('预计人数')).trigger('tap')
+  await wrapper.find('.qa-apply-finance').trigger('tap')
+  expect(store.get('ruiyin:finance-7:3:5').expected_attendance).toBe('1200')
+  expect(store.get('ruiyin:finance-8:3:5')).toBeUndefined()
+  expect(uni.reLaunch).toHaveBeenCalledWith({url:'/pages/b02c/index'})
+  delete globalThis.__pageOptions
 })
 it('assistant opens a separate fullscreen route with the selected project',async()=>{
   store.set('ruiyin:project:3:5',7)

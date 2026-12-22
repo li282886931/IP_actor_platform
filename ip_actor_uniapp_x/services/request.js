@@ -21,7 +21,7 @@ export function logout(platform=runtime) { sessionKeys.forEach(k=>platform.remov
 export function request(path,method='GET',data=undefined,platform=runtime) {
   const before=session(platform)
   return new Promise((resolve,reject)=>{
-    platform.request({url:API_BASE+path,method,data,header:authHeaders(platform),timeout:/report-suites|agent\/chat/.test(path)?300000:30000,
+    platform.request({url:API_BASE+path,method,data,header:authHeaders(platform),timeout:/report-suites|agent\/(chat|harness)/.test(path)?300000:30000,
       success(response) {
         const now=session(platform)
         if (now.token!==before.token || now.tenant?.id!==before.tenant?.id) {reject(new Error('账号或空间已切换，请重新加载。'));return}
@@ -38,8 +38,8 @@ export function request(path,method='GET',data=undefined,platform=runtime) {
     })
   })
 }
-export function readDraft(platform=runtime) {const s=session(platform);return platform.getStorageSync(draftKey(s.user,s.tenant)) || {artist_name:'',city:'',type:'concert',description:''}}
-export function saveDraft(value,platform=runtime) {const s=session(platform);platform.setStorageSync(draftKey(s.user,s.tenant),value)}
+export function readDraft(platform=runtime,kind='intent') {const s=session(platform);return platform.getStorageSync(draftKey(s.user,s.tenant,kind)) || {artist_name:'',city:'',type:'concert',description:''}}
+export function saveDraft(value,platform=runtime,kind='intent') {const s=session(platform);platform.setStorageSync(draftKey(s.user,s.tenant,kind),value)}
 export function contextKey(platform=runtime) { const s=session(platform);return draftKey(s.user,s.tenant,'project') }
 export function currentProject(platform=runtime) {return Number(platform.getStorageSync(contextKey(platform))||0)}
 export function setProject(id,platform=runtime) {platform.setStorageSync(contextKey(platform),Number(id))}

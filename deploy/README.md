@@ -212,6 +212,14 @@ docker compose --env-file deployment.env exec -T backend \
 
 恢复期间停止业务流量，完成数据库与文件一致性检查后重启后端。若导入后覆盖了 root 或默认角色账号，后端启动会再次处理仍使用原默认密码的账号。已有独立数据库迁移使用逻辑导出／导入，不直接复制不同版本的数据卷。若启用阿里 OSS，对象文件应通过 OSS 工具或存储侧快照备份；Redis 不作为业务数据唯一来源。
 
+### Harness 问答
+
+Web 工作台的「数据助手」与小程序全屏问答共用 `POST /agent/harness`。端点验证账号、空间和项目权限；附件使用本地只读 MCP 工具，支持有文本层的 PDF、DOCX、XLSX、CSV、TXT、Markdown，各限 6 MB。扫描 PDF 须先做 OCR。音频支持 WAV、MP3、M4A、WebM、OGG；文件处理不新增项目记录。模型给出的候选字段需勾选后填入本机草稿，由用户另行保存或计算。
+
+- 在服务器受控的 `deployment.connectors.env` 配置 `HARNESS_AUDIO_API_KEY`（或已有 `DASHSCOPE_API_KEY`）和 `HARNESS_AUDIO_MODEL=qwen3-omni-flash`，启用直读音频。没有直读凭据时，可使用既有硅基流动的语音转写服务，再由文本模型研判；页面会标为「语音转写」。密钥不进入代码或客户端。
+- 需要读取外部业务数据时，通过数据接入管理登记项目级 `agent_api` 数据源：HTTPS 端点、明确的项目和角色授权、`read_only: true`、服务原点列入 `ANALYSIS_ALLOWED_ORIGINS`；认证通过凭据引用提供。问答不会把用户输入的地址作为工具地址，也不会使用网页 MCP 替代业务 API。
+- 发布前应使用真实授权项目、非敏感录音、测试附件和获授权的 Agent API，确认模型返回 `voice_mode=multimodal`、Agent API 读取成功，两端能回填且未自动改写数据库；另需验证微信真机录音及附件授权。隔离环境的测试服务通过不代表生产服务已联通。
+
 ## HTTPS
 
 默认提供 HTTP，可放在现有 HTTPS 网关之后。外层网关同样应关闭 `/api` SSE 缓冲并设置至少 450 秒超时。`WEB_BIND_IP=127.0.0.1` 可限制为本机网关访问；若需要直接从外部访问，使用对应网卡地址并配置防火墙。此套文件不自动申请域名证书或修改服务器防火墙。

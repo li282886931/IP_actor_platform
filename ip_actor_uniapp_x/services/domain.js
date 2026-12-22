@@ -22,7 +22,7 @@ export function category(screen) {
   if (code==='B02' || code==='B25') return 'intent'
   if (code==='B12') return 'judgment'
   if (code==='B13') return 'next'
-  if (code==='B03') return 'venues'
+  if (code==='B03' && !/测算/.test(title)) return 'venues'
   if (/报告|存档/.test(title)) return 'reports'
   if (/待办|执行|签署|报批|版权|卡点/.test(title)) return 'tasks'
   if (/测算|情景|票价|成本|预算|现金流|回报|止损/.test(title)) return 'finance'

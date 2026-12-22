@@ -17,7 +17,7 @@ import DataConnectorRegistry from '../pages/DataConnectorRegistry'
 import DecisionPlatform from '../pages/DecisionPlatform'
 import SurveyManagement from '../pages/SurveyManagement'
 import ReportSuite from '../components/ReportSuite'
-import LiveAnalysis from '../components/LiveAnalysis'
+import HarnessChat from '../components/HarnessChat'
 import ReactMarkdown from 'react-markdown'
 import CollaborationWorkspace from '../pages/CollaborationWorkspace'
 
@@ -55,11 +55,19 @@ export default function PenWorkspace({role,currentUser,initialCode}) {
   const [projectId,setProjectId]=useState(()=>Number(localStorage.getItem(scope) || 0))
   const [projects,setProjects]=useState([]), [items,setItems]=useState([]), [loadState,setLoadState]=useState('loading'), [error,setError]=useState('')
   const [draft,setDraft]=useState(()=>stored(draftScope,{artist_name:'',city:'',description:'',type:'concert'})), [busy,setBusy]=useState(false), [message,setMessage]=useState(''), [result,setResult]=useState(null)
+  const selectedDraftKey=kind==='finance'?draftKey(currentUser,tenant,'finance-'+projectId):draftScope
+  const shownDraft=kind==='finance'?stored(selectedDraftKey,{}):draft
   const [assistant,setAssistant]=useState(/D$|F\d+$|V\d+$/.test(code)), sequence=useRef(0), lock=useRef(false)
   const [refresh,setRefresh]=useState(0)
   const headers=()=>getAuthHeaders()
   const choose=id=>{localStorage.setItem(scope,String(id));setProjectId(Number(id));setResult(null);setMessage('')}
-  const update=(key,value)=>setDraft(old=>{const next={...old,[key]:value};localStorage.setItem(draftScope,JSON.stringify(next));return next})
+  const update=(key,value)=>{if(kind==='finance'){localStorage.setItem(selectedDraftKey,JSON.stringify({...shownDraft,[key]:value}));setDraft(old=>({...old}));return}setDraft(old=>{const next={...old,[key]:value};localStorage.setItem(draftScope,JSON.stringify(next));return next})}
+  function applyHarness(target,patch){
+    if(role!=='B' || !projectId)return false
+    if(target==='finance'){const key=draftKey(currentUser,tenant,'finance-'+projectId);localStorage.setItem(key,JSON.stringify({...stored(key,{}),...patch}))}
+    else setDraft(old=>{const next={...old,...patch};localStorage.setItem(draftScope,JSON.stringify(next));return next})
+    setAssistant(false);navigate('/workbench/'+(target==='finance'?'B03':'B02'));return true
+  }
 
   useEffect(()=>{
     if(!permitted) return
@@ -99,7 +107,7 @@ export default function PenWorkspace({role,currentUser,initialCode}) {
       localStorage.setItem(draftScope+':submitted',JSON.stringify({signature,id:project.id}));choose(project.id);navigate('/workbench/B12')
     })
   }
-  function calculate(event){event.preventDefault();run(async()=>{const response=await API.post('/finance/calculate',financePayload(draft,projectId),{headers:headers()});setResult(response.data.data);setMessage('测算结果已返回，需负责人核验。')})}
+  function calculate(event){event.preventDefault();run(async()=>{const response=await API.post('/finance/calculate',financePayload(shownDraft,projectId),{headers:headers()});setResult(response.data.data);setMessage('测算结果已返回，需负责人核验。')})}
   const recordRows=kind==='records' && result?.records ? displayRows(result.records) : items
   if(!screen || !permitted)return <section className="pen-glass pen-empty" role="alert"><h2>缺少当前页面权限</h2><p>请联系管理员分配对应角色和项目职责。</p><Link className="button button-secondary" to="/">返回工作区</Link></section>
 
@@ -112,12 +120,12 @@ export default function PenWorkspace({role,currentUser,initialCode}) {
   else if(kind==='reports')body=projectId?<ReportSuite key={projectId} projectId={projectId}/>:null
   else if(kind==='intent')body=<section className="pen-glass pen-intent"><h3>说说你的演出想法</h3><p>至少说清一项；其他信息可以留空。</p><form onSubmit={saveIntent}>
     <div className="pen-form-grid"><label>艺人或阵容<input value={draft.artist_name || ''} onChange={e=>update('artist_name',e.target.value)} placeholder="输入艺人或阵容"/></label><label>意向城市<input value={draft.city || ''} onChange={e=>update('city',e.target.value)} placeholder="还没确定可留空"/></label>
-    <label>演出类型（可选）<select value={draft.type || ''} onChange={e=>update('type',e.target.value)}><option value="">待确定</option><option value="concert">演唱会</option><option value="festival">音乐节</option></select></label><label>演出想法（可选）<textarea value={draft.description || ''} onChange={e=>update('description',e.target.value)} placeholder="已有想法或需核实的问题" /></label></div>
+    <label>意向场馆<input value={draft.venue || ''} onChange={e=>update('venue',e.target.value)} placeholder="还没确定可留空"/></label><label>演出类型（可选）<select value={draft.type || ''} onChange={e=>update('type',e.target.value)}><option value="">待确定</option><option value="concert">演唱会</option><option value="festival">音乐节</option></select></label><label>演出想法（可选）<textarea value={draft.description || ''} onChange={e=>update('description',e.target.value)} placeholder="已有想法或需核实的问题" /></label></div>
     <p className="pen-muted">先获得资料与下一步，不必现在确认场馆、版权、资金或票务。</p><div className="pen-actionbar"><Link to="/" className="button button-secondary">暂存退出</Link><button className="button button-primary" disabled={busy}>{busy?'正在保存…':'保存意向并看判断'}</button></div>
   </form></section>
   else if(kind==='judgment')body=<div className="pen-panel-grid"><section className="pen-glass"><h3>现在能判断什么？</h3><p>先核验报价、成本和需求依据。资料不足时保留意向，继续比较其他方案。</p><p className="pen-muted">未确认版权与批文时，限制开票和执行；仍可查看资料和补件。</p><Link to="/workbench/B13" className="button button-primary">决定下一步</Link></section><section className="pen-glass"><h3>依据与缺项</h3><p>公开资料需要保留来源与日期。</p><Link className="button button-secondary" to="/workbench/B29">补充关键资料</Link></section>{projectId>0 && <ReportSuite projectId={projectId}/>}</div>
   else if(kind==='next')body=<div className="pen-panel-grid">{[['B29','补充关键资料','我来填，或邀请有权限的成员协作。'],['B17','比较其他方案','查看艺人、城市或场馆的可选资料。'],['B02','先保留意向','稍后再看；已有输入保留。']].map(([target,title,copy])=><section key={target} className="pen-glass"><h3>{title}</h3><p>{copy}</p><Link className="button button-secondary" to={'/workbench/'+target}>继续</Link></section>)}</div>
-  else if(kind==='finance' && screen.role==='B')body=<section className="pen-glass"><h3>真实参数测算</h3><form onSubmit={calculate}><div className="pen-form-grid">{Object.entries(labels).map(([key,label])=><label key={key}>{label}<input type="number" min="0" step="1" value={draft[key] ?? ''} onChange={e=>update(key,e.target.value)} placeholder="待补齐"/></label>)}</div><div className="pen-actionbar"><button className="button button-primary" disabled={busy || !projectId}>计算盈亏</button></div></form>{message && <><p>{message}</p><dl className="pen-result">{displayRows([{name:'当前结果',...result}])[0]?.fields.map(f=><div key={f.label}><dt>{f.label}</dt><dd>{f.value}</dd></div>)}</dl></>}</section>
+  else if(kind==='finance' && screen.role==='B')body=<section className="pen-glass"><h3>真实参数测算</h3><form onSubmit={calculate}><div className="pen-form-grid">{Object.entries(labels).map(([key,label])=><label key={key}>{label}<input type="number" min="0" step="1" value={shownDraft[key] ?? ''} onChange={e=>update(key,e.target.value)} placeholder="待补齐"/></label>)}</div><div className="pen-actionbar"><button className="button button-primary" disabled={busy || !projectId}>计算盈亏</button></div></form>{message && <><p>{message}</p><dl className="pen-result">{displayRows([{name:'当前结果',...result}])[0]?.fields.map(f=><div key={f.label}><dt>{f.label}</dt><dd>{f.value}</dd></div>)}</dl></>}</section>
   else if(kind==='tasks')body=role==='B'?<BusinessWorkspace mode="tasks" />:<CollaborationWorkspace role={role} currentUser={currentUser}/>
   else if(['risks','records'].includes(kind) && code!=='B40')body=<DecisionPlatform role={role} mode={role==='B'?/复盘|实绩/.test(screen.title)?'review':'decision':role==='Investor'?'returns':role==='Brand'?'valuation':role==='G'?'assets':role==='Artist'?'community':'plan'} />
   else body=<section className="pen-glass"><div className="panel-heading"><h3>{screen.panels.find(p=>!/[成功已]|暂无|八步/.test(p.title))?.title || '当前记录'}</h3><span className="pen-muted">当前账号的授权范围</span></div>
@@ -131,6 +139,6 @@ export default function PenWorkspace({role,currentUser,initialCode}) {
     {error && <div className="pen-glass pen-error" role="alert">{error} <button className="button button-secondary" onClick={()=>setRefresh(v=>v+1)}>重试</button></div>}
     {!projectId && !['home','overview','intent','next','users','sources'].includes(kind) && <p className="pen-context-note">请先选择有权限的项目。</p>}
     {body}
-    {assistant && <div className="pen-assistant-backdrop" onClick={()=>setAssistant(false)}><aside className="pen-assistant" aria-label="数据助手" onClick={e=>e.stopPropagation()}><div className="panel-heading"><h2>数据助手</h2><button className="button button-secondary" onClick={()=>setAssistant(false)}>关闭</button></div>{projectId>0?<LiveAnalysis key={projectId} projectId={projectId} />:<p className="pen-empty">请先选择项目，再读取已授权资料。</p>}</aside></div>}
+    {assistant && <div className="pen-assistant-backdrop" onClick={()=>setAssistant(false)}><aside className="pen-assistant" aria-label="数据助手" onClick={e=>e.stopPropagation()}><div className="panel-heading"><h2>数据助手</h2><button className="button button-secondary" onClick={()=>setAssistant(false)}>关闭</button></div>{projectId>0?<HarnessChat key={projectId} projectId={projectId} onApply={role==='B'?applyHarness:undefined}/>:<p className="pen-empty">请先选择项目，再读取已授权资料。</p>}</aside></div>}
   </div>
 }

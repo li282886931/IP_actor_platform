@@ -8,7 +8,7 @@ vi.mock('../api',()=>({default:{get:vi.fn(),post:vi.fn()}}))
 vi.mock('../pages/BusinessWorkspace',()=>({default:()=> <div>主办方经营工作台</div>}))
 vi.mock('../pages/DecisionPlatform',()=>({default:()=> <div>决策事项</div>}))
 vi.mock('../components/ReportSuite',()=>({default:({projectId})=><div>报告项目 {projectId}</div>}))
-vi.mock('../components/LiveAnalysis',()=>({default:()=> <div>真实资料助手</div>}))
+vi.mock('../components/HarnessChat',()=>({default:()=> <div>真实资料助手</div>}))
 beforeEach(()=>{localStorage.clear();localStorage.setItem('starhub-tenant',JSON.stringify({id:2,name:'授权空间'}));API.get.mockResolvedValue({data:{code:0,data:{projects:[]}}})})
 afterEach(()=>{cleanup();vi.clearAllMocks()})
 function show(code,role='B'){return render(<MemoryRouter><PenWorkspace initialCode={code} role={role} currentUser={{id:4,group_code:role}}/></MemoryRouter>)}

@@ -79,8 +79,9 @@ from .shows import get_artist, get_show, list_artists, list_shows, order_show, r
 from .users import create_user, delete_user, list_tenants, list_user_groups, list_users, switch_tenant, update_user
 
 router = APIRouter()
-from . import report_suites
+from . import report_suites, harness
 router.include_router(report_suites.router)
+router.include_router(harness.router)
 for child_router in (
     surveys.router,
     survey_reporting.router,
