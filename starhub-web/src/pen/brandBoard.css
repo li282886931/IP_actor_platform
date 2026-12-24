@@ -1,0 +1,19 @@
+.bp-board{color:#1d1d1f;font:14px/1.5 system-ui,sans-serif}.bp-board>header{min-height:66px}.bp-board h2{font-size:29px;margin:0}.bp-board h3{font-size:18px;margin:0 0 8px}.bp-board p,.bp-board small{color:#62626b}.bp-row{display:grid;gap:18px}.bp-row>section{background:#ffffffb8;border:1px solid #ffffffcb;box-shadow:0 5px 20px #1d1d1f09;border-radius:20px;padding:16px;box-sizing:border-box;min-width:0}.bp-row>section[data-panel="八步项目导航"]{padding:8px}.bp-metric{display:block;font-size:28px}.bp-steps,.bp-actions,.bp-guide,.bp-board footer{display:flex;align-items:center;gap:8px}.bp-steps a{flex:1;display:grid;text-decoration:none;border-radius:8px;padding:4px;color:#414653}.bp-board [aria-current="step"],.bp-board button[aria-pressed="true"]{background:#deebff;color:#005bb6}.bp-scroll{overflow:auto}.bp-board table{width:100%;border-collapse:collapse;text-align:left}.bp-board th,.bp-board td{padding:12px 8px;border-bottom:1px solid #dce4ef}.bp-board thead{background:#f3f6fb}.bp-board footer{padding:18px 0;flex-wrap:wrap}.bp-link,.bp-board button{margin:4px}.bp-link{color:#005bb6}.bp-guide{justify-content:space-between}.bp-board details{margin:10px 0}.bp-board summary{cursor:pointer}.bp-board .panel{padding:12px;box-shadow:none}.bp-board .page-lead{min-height:0}
+@media(max-width:800px){.bp-row{grid-template-columns:1fr!important}.bp-row>section{min-height:0!important}.bp-steps,.bp-guide{flex-wrap:wrap}}
+.bp-source-drawer{position:fixed;z-index:55;inset:0 0 0 auto;width:min(453px,93vw);padding:32px 22px;background:#f7faff;box-shadow:-12px 0 40px #2637492b;overflow:auto}.bp-source-drawer dd{margin:8px 0 22px}
+@media(min-width:1025px){.workspace-content:has(.bp-board){padding:28px 24px 24px 28px}.app-shell:has(.bp-board) .topbar{height:57px;min-height:57px;padding-block:4px}.bp-board>header{height:67px;min-height:0;box-sizing:border-box}.bp-board header>p{margin:5px 0}.bp-row{align-items:start}}
+.bp-row>section[data-panel="票务核心页入口"]{padding:8px 12px}.bp-board .bp-metric{line-height:1.25}
+.bp-board .bp-actions{flex-wrap:wrap;gap:8px}
+.bp-board .bp-choice{appearance:none;min-height:36px;padding:6px 14px;margin:0;border:1px solid #cbd8e9;border-radius:999px;background:#fff;color:#34445a;font:inherit;font-weight:600;white-space:nowrap;cursor:pointer}
+.bp-board .bp-choice:hover{border-color:#80a9d5}
+.bp-board .bp-choice[aria-pressed="true"]{background:#deebff;border-color:#b4d1f4;color:#005bb6}
+.bp-board .bp-choice:focus-visible{outline:2px solid #0066cc;outline-offset:2px}
+.bp-shortcuts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:12px 0}
+.bp-shortcuts a{display:grid;gap:4px;padding:12px 15px;border:1px solid #d9e4f1;border-radius:14px;background:#ffffffb8;color:#005bb6;text-decoration:none}
+.bp-shortcuts a:hover{background:#eaf2ff}
+.bp-project{display:flex;gap:8px;align-items:center;margin:12px 0 0}
+.bp-project select{min-width:0;max-width:100%}
+.bp-board .bp-item{display:block;margin-top:8px;max-width:100%;white-space:normal;text-align:left}
+.bp-board .role-project-review{padding:12px}.bp-board .role-project-review h4{margin:0}
+@media(max-width:600px){.bp-shortcuts{grid-template-columns:1fr}}
+@media(max-width:800px){.bp-board .bp-row{width:100%!important}}

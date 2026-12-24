@@ -64,11 +64,27 @@ def excerpt_content(value):
     return '\n'.join(parts) if parts else encoded(value)
 
 
-def build_project_data(db, ctx, project):
+def draft_candidate(record, value):
+    """Only explicit typed fields qualify; public prices never imply average prices."""
+    units = {'expected_attendance': {'人'}, 'venue_capacity': {'人', '座'},
+             **{key: {'元', 'CNY'} for key in ('avg_ticket_price', 'artist_fee', 'venue_cost',
+                                            'marketing_cost', 'production_cost', 'available_funds')}}
+    field = record.metric_key
+    if field not in units or record.unit not in units[field]:
+        return None
+    number = value.get(field, value.get('value')) if isinstance(value, dict) else value
+    if isinstance(number, bool) or not isinstance(number, (int, float)):
+        return None
+    if not 0 <= number <= 9007199254740991 or int(number) != number:
+        return None
+    return {'field': field, 'value': int(number), 'unit': record.unit}
+
+
+def build_project_data(db, ctx, project, *, include_draft_candidates=False, exclude_source_kinds=()):
     project_access(db, ctx, project.id)
     try:
         project_access(db, ctx, project.id, duty='finance')
-        internal = ctx.user.group_code in {'B', 'Investor'}
+        internal = ctx.user.group_code in {'Organizer', 'Investor'}
     except HTTPException:
         internal = False
     sources = db.query(DataSource).filter_by(tenant_id=ctx.tenant.id).order_by(DataSource.id).all()
@@ -83,8 +99,10 @@ def build_project_data(db, ctx, project):
     records = (db.query(DataRecord).filter(DataRecord.tenant_id == ctx.tenant.id,
                 DataRecord.asset_id.in_(asset_map)).order_by(DataRecord.id).all()) if asset_map else []
     now = datetime.now(timezone.utc).replace(tzinfo=None)
-    used, excluded, fingerprints = [], [], []
+    used, excluded, fingerprints, candidates = [], [], [], []
     for source in sources:
+        if source.source_kind in exclude_source_kinds:
+            continue
         scope = source.scope_config or {}
         if scope.get('roles') and ctx.user.group_code not in scope['roles']:
             continue  # Do not disclose role-private source names or counts.
@@ -102,6 +120,8 @@ def build_project_data(db, ctx, project):
         seen, metrics, signatures = set(), Counter(), []
         topics, ranges = Counter(), {}
         for record in rows:
+            if source.source_kind == 'skill' and (record.lineage or {}).get('requested_by') != ctx.user.id:
+                continue
             asset = asset_map[record.asset_id]
             if not internal and not scope.get('roles') and asset.visibility != 'public':
                 continue
@@ -132,6 +152,13 @@ def build_project_data(db, ctx, project):
             signatures.append(key)
             summary['record_count'] += 1
             verified = asset.status == 'verified' and record.record_status == 'verified'
+            if include_draft_candidates and internal and len(candidates) < 100:
+                candidate = draft_candidate(record, value)
+                if candidate:
+                    candidates.append({**candidate, 'source_id': source.id, 'source_name': source.name,
+                        'record_id': record.id, 'source_url': item['source_uri'],
+                        'published_at': item['published_at'], 'captured_at': item['captured_at'],
+                        'status': 'verified' if verified else 'pending'})
             summary['verified_count' if verified else 'pending_count'] += 1
             metrics[record.metric_key] += 1
             text = encoded(value)
@@ -144,7 +171,9 @@ def build_project_data(db, ctx, project):
                 observed.update(count=observed['count'] + 1, min=min(observed['min'], number), max=max(observed['max'], number))
             if len(summary['excerpts']) < 4:
                 excerpt = excerpt_content(value)
+                matched = value.get('matched_keywords') if isinstance(value, dict) else None
                 summary['excerpts'].append({**{k: v for k, v in item.items() if k != 'value'},
+                    **({'matched_keywords': matched} if isinstance(matched, list) else {}),
                     'record_id': record.id, 'content': excerpt[:700], 'truncated': len(excerpt) > 700})
         summary['metrics'] = dict(sorted(metrics.items()))
         summary['topic_record_counts'] = dict(topics)
@@ -162,6 +191,8 @@ def build_project_data(db, ctx, project):
               'verified_count': sum(s['verified_count'] for s in used),
               'requires_human_verification': True, 'financial_inputs_updated': False,
               'policy': '所有适用记录参与来源与指标汇总；摘要用于研判，待核验资料不得替代真实销量、结算或财务参数。'}
+    if include_draft_candidates:
+        result['draft_candidates'] = candidates
     result['fingerprint'] = digest([fingerprints, [(s['source_id'], s['source_status'], s['reason']) for s in excluded]])
     return result
 

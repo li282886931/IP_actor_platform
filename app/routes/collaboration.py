@@ -1,4 +1,5 @@
-from fastapi import APIRouter, Depends, Header, Query
+from fastapi import APIRouter, Depends, Header, Query, Request
+from app.core.client_roles import mobile_identity, needs_old_roles
 from sqlalchemy.orm import Session
 from app.core.responses import json_ok
 from app.database import get_db
@@ -10,6 +11,8 @@ from app.services.auth import resolve_request_context
 from app.services import collaboration as service
 from app.schemas.audience_demand import AudienceDemandIn, current_month
 from app.services import audience_demand as demand_service
+from app.schemas.brand_discovery import DiscoveryIn, InterestIn, ReviewInterestIn
+from app.services import brand_discovery
 
 router = APIRouter(prefix="/collaboration", tags=["角色协作"])
 
@@ -19,9 +22,40 @@ def context(db: Session = Depends(get_db), authorization: str = Header(default="
     return resolve_request_context(db, authorization=authorization, tenant_header=x_tenant_id)
 
 
+@router.get("/brand-discovery")
+def brand_discovery_management(ctx=Depends(context), db: Session = Depends(get_db)):
+    return json_ok(brand_discovery.management(db, ctx))
+
+
+@router.post("/brand-discovery/{project_id}")
+def configure_brand_discovery(project_id: int, body: DiscoveryIn, ctx=Depends(context), db: Session = Depends(get_db)):
+    brand_discovery.require_project_manager(db, ctx, project_id)
+    return json_ok(service.mutate(db, ctx, f"brand-discovery/{project_id}", body,
+                                 lambda: brand_discovery.configure(db, ctx, project_id, body)))
+
+
+@router.post("/brand-interests")
+def submit_brand_interest(body: InterestIn, ctx=Depends(context), db: Session = Depends(get_db)):
+    if ctx.user.group_code != "Brand":
+        service.fail(403, "仅品牌方可提交合作意向")
+    return json_ok(service.mutate(db, ctx, "brand-interests", body, lambda: brand_discovery.submit(db, ctx, body)))
+
+
+@router.post("/brand-interests/{interest_id}/review")
+def review_brand_interest(interest_id: int, body: ReviewInterestIn, ctx=Depends(context), db: Session = Depends(get_db)):
+    brand_discovery.review_scope(db, ctx, interest_id)
+    return json_ok(service.mutate(db, ctx, f"brand-interests/{interest_id}/review", body,
+                                 lambda: brand_discovery.review(db, ctx, interest_id, body)))
+
+
 @router.get("")
-def overview(ctx=Depends(context), db: Session = Depends(get_db)):
-    return json_ok(service.overview(db, ctx))
+def overview(request: Request, ctx=Depends(context), db: Session = Depends(get_db)):
+    data = service.overview(db, ctx)
+    if needs_old_roles(request):
+        mobile_identity(data, request)
+        for member in data["members"]:
+            mobile_identity(member, request)
+    return json_ok(data)
 
 
 @router.get("/audience-demand")

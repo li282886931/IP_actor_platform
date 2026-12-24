@@ -1,0 +1,111 @@
+<template>
+  <view v-if="!profileEntry && !detail && ['A01','A08','A10'].includes(base)" class="ap-artist-setup">
+    <button class="pen-secondary" @tap="emit('navigate',base==='A01'?'A11':'A13')">{{ base==='A01'?'新人入驻 · 找演出机会':base==='A08'?'用名片找机会':'浏览主办方公开招募' }}</button>
+  </view>
+  <view v-if="base==='A01' && data && !data.workspace.artist && !profileEntry" class="pen-glass ap-artist-setup">
+    <text class="pen-label">尚未关联艺人资料</text>
+    <text class="pen-muted">填写艺名和个人介绍，发送后由管理员核验并关联到当前账号。</text>
+    <button class="pen-primary" @tap="openProfile">填写艺人资料</button>
+  </view>
+  <view v-if="profileEntry" class="ap-artist-setup">
+    <button class="pen-secondary pen-small" @tap="profileEntry=false; load()">返回工作台</button>
+    <CollaborationPanel prefix="A" only-kind="profile_change" />
+  </view>
+  <view v-if="scene && !detail && !profileEntry" class="ap-mobile" :style="{minHeight:scene.h+'px'}">
+    <button class="ap-mobile-role" @tap="account=!account">艺人工作区 · 我的</button>
+    <template v-for="n in scene.nodes" :key="n.id">
+      <view v-if="n.kind==='steps'" class="ap-mobile-steps" :data-node="n.id" :style="n.style">
+        <view class="ap-mobile-grid"><button v-for="(pair,i) in flowLabels" :key="pair[0]" :class="i+1===current?'active':''" @tap="step(i)"><text>{{ i+1 }} {{ pair[0] }}</text><text>{{ pair[1] }}</text></button></view>
+        <text>当前：{{ flowLabels[current-1][0] }} · {{ flowLabels[current-1][1] }}</text>
+      </view>
+      <button v-else-if="n.act" class="ap-mobile-hit" :data-node="n.id" :aria-label="n.label||n.text" :style="n.style" @tap="press(n.act)">{{ n.text }}</button>
+      <view v-else :class="'ap-mobile-'+n.kind" :data-node="n.id" :style="n.style">{{ n.text }}</view>
+    </template>
+    <button class="pen-assistant-edge" @tap="emit('assistant')">数据助手</button>
+    <view v-if="account" class="ap-mobile-account">
+      <view class="ap-account-heading"><text>{{ s.tenant?.name || '我的工作区' }}</text><button class="pen-secondary pen-small" @tap="account=false">关闭</button></view>
+      <button class="pen-secondary ap-growth-entry" :class="{'ap-current':base==='A06'}" :aria-current="base==='A06'?'page':undefined" @tap="openGrowth"><image src="/static/icons/artist-growth.svg" mode="aspectFit" /><text>动态与成长</text></button>
+      <button class="pen-secondary" @tap="leave">退出登录</button>
+    </view>
+    <text v-if="message" class="ap-mobile-toast">{{ message }}</text>
+  </view>
+  <button v-if="detail" class="pen-secondary" @tap="detail=false">返回页面</button>
+  <view v-if="error" class="pen-glass"><text class="pen-error">{{ error }}</text><button class="pen-secondary" @tap="load">重试</button></view>
+  <text v-if="!board && !error" class="pen-muted">{{ code==='A02'?'正在加载演出邀请与履约任务…':'正在加载艺人资料…' }}</text>
+  <template v-if="board && detail">
+    <text v-if="artistBoardIntro[base]" class="pen-muted">{{ artistBoardIntro[base] }}</text>
+    <view v-if="board.fields.length" class="pen-glass">
+      <view v-for="f in board.fields" :key="f.key" class="pen-field"><text class="pen-label">{{ f.label }}</text>
+        <view v-if="f.opts" class="pen-actions"><button v-for="opt in f.opts" :key="opt[0]" :disabled="busy" class="pen-secondary pen-small" @tap="change(f.key,opt[0])">{{ (draft[f.key] ?? f.opts[0]?.[0]) === opt[0] ? '✓ ' : '' }}{{ opt[1] }}</button></view>
+        <textarea v-else-if="f.type==='textarea'" class="pen-input" :disabled="busy" :value="draft[f.key] || ''" @input="change(f.key,$event.detail.value)" />
+        <input v-else class="pen-input" :disabled="busy" :placeholder="f.type==='date'?'YYYY-MM-DD':'填写实际资料'" :value="draft[f.key] || ''" @input="change(f.key,$event.detail.value)" />
+      </view>
+      <button v-for="a in board.actions" :key="a.label" class="pen-primary" :disabled="busy" @tap="act(a)">{{ a.label }}</button>
+    </view>
+    <view v-for="(p,index) in board.panels" :key="p.title" class="pen-glass">
+      <button v-if="p.title==='三步操作指引'" class="pen-secondary" @tap="toggle">{{ p.title }} · {{ collapsed?'展开':'收起' }}</button><text v-else class="pen-label">{{ p.title }}</text>
+      <template v-if="p.title!=='三步操作指引'||!collapsed"><text v-if="!p.rows.length" class="pen-muted">暂无记录</text>
+        <view v-for="(row,index) in p.rows" :key="index" class="pen-field"><text>{{ row[0] }}</text><text class="pen-muted">{{ row[1] }} {{ row[2] }}</text></view>
+        <text v-if="p.note" class="pen-muted">{{ p.note }}</text></template>
+      <button v-if="base==='A02' && index===1" class="pen-secondary" @tap="emit('navigate','A03')">进入履约任务</button>
+      <CollaborationPanel v-if="base==='A08' && index===0" prefix="A" only-kind="profile_change" />
+    </view>
+    <text v-if="message" class="pen-muted">{{ message }}</text>
+    <view class="pen-actions"><template v-for="target in next[code]" :key="target"><button v-if="base!=='A02'||target!=='A03'" class="pen-secondary" @tap="emit('navigate',target)">{{ titles[target] }}</button></template></view>
+  </template>
+</template>
+<script setup lang="uts">
+import {roleFlow} from '../services/roleFlow.js'
+const {labels:flowLabels,targets:roleTargets,stage:roleStage}=roleFlow('Artist','mobile')
+import {ref,computed,onMounted} from 'vue'
+import {session,request,logout} from '../services/request.js'
+import {penScene,penStyle} from '../services/artistPen.js'
+import {artistBoard,artistBoardIntro,artistCommand,loadArtistBoard,next,titles} from '../services/artistBoards.js'
+import CollaborationPanel from './CollaborationPanel.uvue'
+const props=defineProps({code:{type:String,required:true}}),emit=defineEmits(['navigate','assistant']),s=session(),base=props.code==='A10D'?'A10':props.code
+const scope='ruiyin:artist:'+s.user?.id+':'+s.tenant?.id+':'+base
+const data=ref<any>(null),draft=ref<any>(uni.getStorageSync(scope)||{}),busy=ref(false),error=ref(''),message=ref(''),collapsed=ref(uni.getStorageSync(scope+':collapsed')===true)
+const board=computed(()=>data.value?artistBoard(base,data.value,draft.value,s.user?.id):null)
+const detail=ref(false),account=ref(false),profileEntry=ref(false),current=ref(roleStage(base,uni.getStorageSync(scope+':step')))
+const scene=computed(()=>{
+ if(!data.value)return null
+ const layout=penScene('mobile',props.code,data.value,draft.value,s.user?.id)
+ return {...layout,nodes:layout.nodes.map(n=>({...n,style:penStyle(n,layout,true),
+ text:n.kind==='text'&&n.act?.startsWith('pick:')?((draft.value.goal||'A02')===n.act.slice(5)?'✓ ':'□ ')+(n.text||'').replace(/^[✓□]\s*/,''):n.text}))}
+})
+function step(i){const to=roleTargets[i];uni.setStorageSync('ruiyin:artist:'+s.user?.id+':'+s.tenant?.id+':'+to+':step',i+1);if(to===base)current.value=i+1;else emit('navigate',to)}
+function press(key){if(key==='next'){emit('navigate',base==='A08'?'A09':base==='A09'?'A10':'A02');return}
+ if(key==='goal'){emit('navigate',draft.value.goal||'A02');return}
+ if(key.startsWith('pick:')){change('goal',key.slice(5));return}
+ if(key==='draft'){act({action:key});return}
+ if(['detail','submit','guide','profile'].includes(key)){if(key==='profile' && base!=='A08'){emit('navigate','A08');return}detail.value=true;return}
+ emit('navigate',key)}
+function leave(){logout();uni.reLaunch({url:'/pages/x00/index'})}
+function openGrowth(){account.value=false;if(base!=='A06')emit('navigate','A06')}
+function openProfile(){account.value=false;detail.value=false;profileEntry.value=true}
+function save(v){draft.value=v;uni.setStorageSync(scope,v)}
+function toggle(){collapsed.value=!collapsed.value;uni.setStorageSync(scope+':collapsed',collapsed.value)}
+function change(k,v){save({...draft.value,...(k==='item'?{note:'',proof:''}:{}),[k]:v,requestKey:null});message.value=''}
+async function load(){error.value='';try{data.value=await loadArtistBoard(base,path=>request(path))}catch(e:unknown){data.value=null;error.value=e instanceof Error?e.message:'加载失败，请重试'}}
+async function act(a){if(busy.value)return;if(a.to){emit('navigate',a.to);return}
+ if(a.action==='draft'){save(draft.value);message.value='草稿已保存在当前设备。';return}
+ busy.value=true;error.value='';message.value='';try{
+ const key=draft.value.requestKey || 'artist-'+Date.now()+'-'+Math.random().toString(36).slice(2)
+ const [path,body]=artistCommand(a.action,board.value.item,draft.value,key);save({...draft.value,requestKey:key});await request(path,'POST',body);save({});message.value='已保存。'
+ if(a.action==='submit')emit('navigate','A04');else await load()
+ }catch(e:unknown){error.value=e instanceof Error?e.message:'操作失败，请重试'}finally{busy.value=false}}
+onMounted(load)
+</script>
+<style>
+.ap-mobile{position:relative;width:100%;overflow:hidden;background:linear-gradient(145deg,#eaf1fc,#f0edf7 60%,#e9f3f3);color:#1d1d1f;font-family:system-ui,sans-serif}
+.ap-mobile .ap-mobile-hit,.ap-mobile .ap-mobile-role{margin:0;padding:0;border:0;background:transparent;text-align:left;border-radius:12px;white-space:normal;min-height:0}
+.ap-mobile button:after{border:0}.ap-mobile-frame,.ap-mobile-steps{border:1px solid #ffffffdd;box-shadow:0 4px 18px #1d1d1f10}.ap-mobile-text,.ap-mobile-hit{overflow:hidden;white-space:pre-line}
+.ap-mobile-role{position:absolute;left:22px;top:47px;font-size:16px;font-weight:600;z-index:2}.ap-mobile-steps{padding:6px 8px;border-radius:18px;background:#ffffffb8;font-size:10px}
+.ap-mobile-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:5px;margin-bottom:7px}.ap-mobile-grid button{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;width:100%;height:38px;margin:0;padding:0 5px;font-size:10px;line-height:1.4;border:0;background:#f2f5fa}.ap-mobile-grid button.active{background:#deebff;color:#005bb6}
+.ap-mobile-account,.ap-mobile-toast{position:fixed;z-index:9;left:18px;right:18px;bottom:24px;padding:16px;background:#fff;border-radius:16px}
+.ap-mobile-account{display:flex;flex-direction:column;gap:8px;box-shadow:0 8px 30px #18263e26}
+.ap-account-heading,.ap-growth-entry{display:flex;align-items:center;gap:8px}.ap-account-heading{justify-content:space-between}
+.ap-mobile-account button{margin:0}.ap-growth-entry image{width:20px;height:20px}.ap-growth-entry.ap-current{background:#e1efff;color:#004a92}
+.ap-artist-setup{margin:12px 16px;display:flex;flex-direction:column;gap:8px}
+.ap-artist-setup>button{margin:0}
+</style>

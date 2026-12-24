@@ -1,16 +1,37 @@
 <template>
   <view class="pen-glass">
-    <text class="pen-label">角色协作</text><text class="pen-muted">私有草稿保存后再发送，双方均需项目职责授权。</text>
+    <text class="pen-label">{{ prefix === 'A' ? '填写我的艺人资料' : '角色协作' }}</text><text class="pen-muted">{{ prefix === 'A' ? '首次建档请填写艺人名称。草稿发送后由管理员核验，无需先关联资料或项目。' : '私有草稿保存后再发送，双方均需项目职责授权。' }}</text>
     <text v-if="error" class="pen-error">{{ error }}</text><button v-if="error" class="pen-secondary" @tap="load">重试</button>
     <template v-if="context">
-      <view v-for="item in context.items" :key="item.id" class="pen-field"><text class="pen-label">{{ item.title }}</text><text class="pen-muted">{{ item.status }} · {{ item.payload.instructions || item.payload.conditions || item.payload.materials || '' }}</text><button v-if="item.status === 'draft' && item.owner_id === user.id" class="pen-secondary" :disabled="busy" @tap="share(item)">发送事项</button></view>
-      <view class="pen-actions"><button v-for="kind in kinds" :key="kind" class="pen-small pen-secondary" @tap="form = {kind, title: '', project_id: projectId}">{{ form.kind === kind ? '✓ ' : '' }}{{ kindNames[kind] }}</button></view>
+      <view v-if="brandEvidence" class="pen-actions"><button v-for="f in brandRightsFilters" :key="f[0]" class="pen-secondary pen-small brand-evidence-filter" :class="{active:filter===f[0]}" :aria-pressed="filter===f[0]" @tap="changeFilter(f[0])">{{ f[1] }}</button></view>
+      <text v-if="!items.length" class="pen-muted">暂无记录</text>
+      <text v-if="view === 'evidence' && progress.total" class="pen-muted">权益事项 {{ progress.total }} 项 · 已验收 {{ progress.accepted }} · 待验收 {{ progress.submitted }} · 需补交 {{ progress.needsMore }} · 有异议 {{ progress.disputed }}</text>
+      <view v-for="item in items" :key="item.id" class="pen-field"><text class="pen-label">{{ item.title }}</text><text class="pen-muted">{{ itemStatuses[item.status] || item.status }} · {{ item.payload.deliverables || item.payload.instructions || item.payload.conditions || item.payload.materials || '' }}</text>
+        <text v-for="(row,index) in item.payload.checklist" :key="index" class="pen-muted">{{ row.name }} · {{ row.placement || '—' }} · {{ row.quantity }} 件 / {{ row.frequency }} 次 · {{ row.delivery_date }}</text>
+        <text v-if="item.kind === 'rights' && item.payload.evidence_ids?.length" class="pen-muted">证明材料编号：{{ item.payload.evidence_ids.join('、') }}</text>
+        <button v-for="action in (item.actions || [])" :key="action" class="pen-secondary pen-small" :disabled="busy" @tap="selectAction(item,action)">{{ actionNames[action] }}</button>
+      </view>
+      <view v-if="selectedAction" class="pen-field collaboration-action">
+        <text class="pen-label">{{ selectedAction.item.title }} · {{ actionNames[selectedAction.action] }}</text>
+        <template v-if="selectedAction.action === 'edit'"><view v-for="key in fields[selectedAction.item.kind]" :key="key" class="pen-field"><text class="pen-label">{{ labels[key] }}</text><input class="pen-input" v-model="editValues[key]" /></view></template>
+        <input v-else class="pen-input collaboration-note" v-model="actionNote" placeholder="填写实际处理结果或原因" />
+        <RightsChecklistEditor v-if="selectedAction.action === 'edit' && selectedAction.item.kind === 'rights'"
+          :items="editValues.checklist" :rights-type="editValues.rights_type" @items="editValues.checklist = $event" @type="editValues.rights_type = $event" />
+        <input v-if="['deliver','approve'].includes(selectedAction.action)" class="pen-input" v-model="proof" placeholder="证明材料编号（逗号分隔）" />
+        <button class="pen-primary collaboration-confirm" :disabled="busy" @tap="confirmAction">确认{{ actionNames[selectedAction.action] }}</button><button class="pen-secondary" :disabled="busy" @tap="selectedAction = null">取消</button>
+      </view>
+      <template v-if="!['receipt','evidence'].includes(view)">
+      <view v-if="kinds.length > 1" class="pen-actions"><button v-for="kind in kinds" :key="kind" class="pen-small pen-secondary" @tap="form = {kind, title: '', project_id: projectId}">{{ form.kind === kind ? '✓ ' : '' }}{{ kindNames[kind] }}</button></view>
       <input class="pen-input" v-model="form.title" placeholder="事项标题" />
-      <view v-if="form.kind !== 'profile_change'"><text class="pen-label">授权项目</text><button v-for="project in context.projects" :key="project.id" class="pen-secondary" @tap="form.project_id = project.id">{{ Number(form.project_id) === project.id ? '✓ ' : '' }}{{ project.name }}</button></view>
+      <view v-if="form.kind !== 'profile_change' && !lockedBrandDraft"><text class="pen-label">授权项目</text><button v-for="project in projects" :key="project.id" class="pen-secondary" @tap="form.project_id = project.id">{{ Number(form.project_id) === project.id ? '✓ ' : '' }}{{ project.name }}</button></view>
+      <text v-if="lockedBrandDraft && !projects.some(p=>p.id===projectId)" class="pen-muted">当前项目暂无协作授权。</text>
       <text class="pen-label">处理人</text><button v-for="member in members" :key="member.id" class="pen-secondary" @tap="form.recipient_id = member.id">{{ form.recipient_id === member.id ? '✓ ' : '' }}{{ member.name }}</button><text v-if="!members.length" class="pen-muted">暂无记录</text>
       <view v-if="form.kind === 'investment'"><text class="pen-label">测算版本</text><button v-for="version in versions" :key="version.id" class="pen-secondary" @tap="form.version_id = version.id">{{ form.version_id === version.id ? '✓ ' : '' }}V{{ version.version_no }}</button></view>
       <view v-for="key in fields[form.kind]" :key="key" class="pen-field"><text class="pen-label">{{ labels[key] }}</text><input class="pen-input" v-model="form[key]" :placeholder="key.includes('date') || ['start','end','recorded_at'].includes(key) ? 'YYYY-MM-DD 或完整日期时间' : '填写真实资料'" /></view>
+      <RightsChecklistEditor v-if="form.kind === 'rights'" :items="form.checklist" :rights-type="form.rights_type"
+        @items="form.checklist = $event" @type="form.rights_type = $event" />
       <button class="pen-primary" :disabled="busy" @tap="save">保存协作草稿</button>
+      </template>
       <text v-if="message" class="pen-muted">{{ message }}</text>
     </template>
   </view>
@@ -18,17 +39,49 @@
 <script setup lang="uts">
 import { ref, computed, onMounted } from 'vue'
 import { request, session } from '../services/request.js'
-import { roleKinds,kindNames,recipients,fields,labels,collaborationBody } from '../services/collaboration.js'
-const props=defineProps({prefix:{type:String,required:true},projectId:{type:Number,default:0}})
-const user=session().user, kinds=roleKinds[props.prefix] || []
+import { roleKinds,kindNames,recipients,fields,labels,collaborationBody,actionNames,actionBody,rightsDetails } from '../services/collaboration.js'
+import { rightsProgress } from '../services/brand.js'
+import RightsChecklistEditor from './RightsChecklistEditor.uvue'
+import {preferenceScore} from '../services/preferences.js'
+import {brandRightsFilters,filterBrandRights} from '../services/brandJourney.js'
+const props=defineProps({prefix:{type:String,required:true},projectId:{type:Number,default:0},onlyKind:{type:String,default:''},view:{type:String,default:''}})
+const user=session().user, kinds=props.onlyKind?[props.onlyKind]:(roleKinds[props.prefix] || [])
+const brandEvidence=props.prefix==='BR' && props.view==='evidence',lockedBrandDraft=props.prefix==='BR' && props.view==='draft' && props.projectId>0
+const filter=ref('all')
 const context=ref<any>(null),form=ref<any>({kind:kinds[0],title:'',project_id:props.projectId}),busy=ref(false),error=ref(''),message=ref('')
-const members=computed(()=>context.value?.members?.filter(m=>m.id!==user.id && (recipients[form.value.kind] || []).includes(m.group_code)) || [])
+const score=record=>preferenceScore(props.prefix,context.value?.focus,record)
+const projects=computed(()=>[...(context.value?.projects||[])].sort((a,b)=>score(b)-score(a)))
+const scoreItem=item=>score({...context.value?.projects?.find(p=>p.id===item.project_id),goal:item.payload?.goal})
+const scopedItems=computed(()=>(context.value?.items || []).filter(item=>(!props.onlyKind || item.kind===props.onlyKind)
+  && (props.view!=='receipt' || item.status!=='draft') && (props.view!=='draft' || item.status==='draft')
+  && (!(props.view==='evidence'||(props.prefix==='BR'&&['draft','receipt'].includes(props.view))) || !props.projectId || item.project_id===props.projectId)).sort((a,b)=>scoreItem(b)-scoreItem(a)))
+const items=computed(()=>brandEvidence?filterBrandRights(scopedItems.value,filter.value):scopedItems.value)
+const progress=computed(()=>rightsProgress(scopedItems.value.filter(row=>row.kind==='rights' && row.status!=='draft')))
+const itemStatuses={draft:'私有草稿',shared:'待处理',confirmed:'双方已确认',submitted:'待验收',accepted:'已验收',needs_more:'需补交',disputed:'有异议'}
+const members=computed(()=>context.value?.members?.filter(m=>m.id!==user.id && (recipients[form.value.kind] || []).includes(props.prefix==='BR' && m.group_code==='B'?'Organizer':m.group_code)) || [])
 const versions=computed(()=>context.value?.projects?.find(p=>p.id===Number(form.value.project_id))?.versions || [])
+const selectedAction=ref<any>(null),actionNote=ref(''),editValues=ref<any>({}),proof=ref('')
+function changeFilter(value){filter.value=value;selectedAction.value=null}
 let attempt:any=null
 function errorText(e:unknown){return e instanceof Error?e.message:'加载失败，请重试'}
 async function load(){error.value='';try{context.value=await request('/collaboration')}catch(e:unknown){error.value=errorText(e)}}
-async function mutate(path,body){if(busy.value)return;busy.value=true;error.value='';try{const signature=JSON.stringify([path,body]);if(attempt?.signature!==signature)attempt={signature,key:'uni-'+Date.now()+'-'+Math.random().toString(36).slice(2)};await request('/collaboration/'+path,'POST',{...body,request_key:attempt.key});attempt=null;message.value='协作记录已保存。';await load()}catch(e:unknown){error.value=errorText(e)}finally{busy.value=false}}
+async function mutate(path,body){if(busy.value)return false;busy.value=true;error.value='';try{const signature=JSON.stringify([path,body]);if(attempt?.signature!==signature)attempt={signature,key:'uni-'+Date.now()+'-'+Math.random().toString(36).slice(2)};await request('/collaboration/'+path,'POST',{...body,request_key:attempt.key});attempt=null;message.value='协作记录已保存。';await load();return true}catch(e:unknown){error.value=errorText(e);return false}finally{busy.value=false}}
 async function save(){try{await mutate('items',collaborationBody(props.prefix,form.value,context.value,user))}catch(e:unknown){error.value=errorText(e)}}
-async function share(item){await mutate('items/'+item.id+'/actions',{action:'share',revision:item.revision})}
+function selectAction(item,action){if(busy.value)return;selectedAction.value={item,action};actionNote.value='';proof.value='';const source=item.kind==='profile_change'?item.payload.changes || item.payload:item.payload;editValues.value=Object.fromEntries((fields[item.kind] || []).map(key=>[key,key==='profile'?source[key]?.introduction || '':source[key] ?? '']))
+ if(item.kind==='rights'){editValues.value.rights_type=source.rights_type || '';editValues.value.checklist=source.checklist || []}}
+async function confirmAction(){if(busy.value || !selectedAction.value)return;try{const {item,action}=selectedAction.value;let payload
+ if(action==='edit'){payload={};for(const key of fields[item.kind] || []){const value=editValues.value[key];if(value==null || String(value).trim()==='')continue;payload[key]=['amount','budget','source_id','value'].includes(key)?Number(value):key==='profile'?{introduction:value}:value}if(item.payload.evidence_ids)payload.evidence_ids=item.payload.evidence_ids}
+ if(action==='edit' && item.kind==='rights')payload=rightsDetails(editValues.value,payload)
+ if(['deliver','approve'].includes(action) && proof.value.trim()){
+   const ids=proof.value.split(/[,，]/).map(Number)
+   if(ids.some(id=>!Number.isSafeInteger(id) || id<1))throw new Error('请填写有效的证明材料编号')
+   payload={evidence_ids:[...new Set(ids)]}
+ }
+ if(await mutate('items/'+item.id+'/actions',actionBody(item,action,actionNote.value,payload)))selectedAction.value=null
+ }catch(e:unknown){error.value=errorText(e)}}
 onMounted(load)
 </script>
+<style scoped>
+.brand-evidence-filter{border-radius:20px}
+.brand-evidence-filter.active{background:#deebff;border-color:#b4d1f4;color:#005bb6}
+</style>

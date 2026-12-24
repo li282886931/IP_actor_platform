@@ -3,7 +3,7 @@ from sqlalchemy import inspect, text
 
 from test_main import app_module, db_module, make_test_client, make_temp_session
 from test_ai_user_isolation import login
-from app.models import DataSource, Notification, Order, Project, Show, Task, Tenant, TenantMember, User
+from app.models import DataSource, Notification, Order, Project, ProjectGrant, Show, Task, Tenant, TenantMember, User
 
 
 @pytest.fixture
@@ -45,9 +45,10 @@ def test_personal_inbox_and_project_data_are_scoped(client_db, monkeypatch):
         db.flush()
         own = Project(tenant_id=tid, name="品牌候选", available_funds=987654)
         alien = Project(tenant_id=foreign.id, name="不应出现")
-        db.add_all([own, alien])
+        db.add_all([own, alien, Project(tenant_id=tid, name="同空间未授权项目")])
         db.flush()
         db.add_all([
+            ProjectGrant(tenant_id=tid, project_id=own.id, user_id=uid, group_code="Brand", status="active", duties=["collaborate"]),
             Task(project_id=own.id, assignee_id=uid, title="我的任务", status="in_progress",
                  description="场地授权核验", result="已联系场地", rejection_reason="需有效日期"),
             Task(project_id=own.id, assignee_id=other["user"]["id"], title="别人的任务", result="其他账号私有结果"),
@@ -56,7 +57,7 @@ def test_personal_inbox_and_project_data_are_scoped(client_db, monkeypatch):
             Notification(tenant_id=tid, user_id=other["user"]["id"], business_key="other", title="私人消息"),
         ])
         db.commit()
-        foreign_id = foreign.id
+        foreign_id, own_id, alien_id = foreign.id, own.id, alien.id
     data = client.get("/workspaces/brand", headers=headers).json()["data"]
     assert [t["title"] for t in data["personal"]["tasks"]] == ["我的任务"]
     task = data["personal"]["tasks"][0]
@@ -69,6 +70,26 @@ def test_personal_inbox_and_project_data_are_scoped(client_db, monkeypatch):
     assert "其他账号私有结果" not in str(data) and "跨空间私有要求" not in str(data)
     assert [n["title"] for n in data["personal"]["notifications"]] == ["我的消息"]
     assert "不应出现" not in str(data)
+    assert [p["name"] for p in data["projects"]] == ["品牌候选"]
+    assert {"gates", "risks", "evidence"}.isdisjoint(data["projects"][0])
+    def favorite(project_id):
+        return client.post("/collaboration/personal", headers=headers, json={
+            "type": "favorite", "request_key": f"save-candidate-{project_id}",
+            "payload": {"target_type": "project", "target_id": str(project_id)},
+        })
+    assert favorite(alien_id).status_code in {403, 404}
+    saved = favorite(own_id)
+    assert saved.status_code == 200, saved.text
+    record = saved.json()["data"]
+    assert client.get("/workspaces/brand", headers=headers).json()["data"]["favorites"] == [
+        {"project_id": own_id, "revision": record["revision"]}]
+    assert client.get("/workspaces/brand", headers=other_headers).status_code == 403
+    removed = client.post("/collaboration/personal", headers=headers, json={
+        "type": "favorite", "request_key": "remove-brand-candidate", "record_key": f"project:{own_id}",
+        "revision": record["revision"], "remove": True,
+    })
+    assert removed.status_code == 200, removed.text
+    assert client.get("/workspaces/brand", headers=headers).json()["data"]["favorites"] == []
     assert "available_funds" not in str(data) and "987654" not in str(data)
     assert client.get("/workspaces/brand", headers=other_headers).status_code == 403
     assert client.get("/workspaces/brand", headers={**headers, "X-Tenant-Id": str(foreign_id)}).status_code == 403
@@ -81,7 +102,7 @@ def test_reservations_owned_idempotent_and_not_claimed_by_phone(client_db, monke
         show_id = db.query(Show).first().id
         db.add(Order(show_id=show_id, name="历史", phone="13800000000"))
         db.commit()
-    client.post("/users", json={"account": "second_audience", "name": "乙", "password": "123456", "group_code": "C"})
+    client.post("/users", json={"account": "second_audience", "name": "乙", "password": "123456", "group_code": "Audience"})
     second, two = login(client, monkeypatch, "second_audience")
     payload = {"name": "同名", "phone": "13800000000"}
     a = client.post(f"/shows/{show_id}/order", headers=first, json=payload)
@@ -139,7 +160,7 @@ def test_root_has_no_business_workspace(client_db, monkeypatch):
         assert response.status_code == 403
         assert "安全数据源" not in response.text and "private-secret" not in response.text
     created = client.post("/users", headers=headers, json={
-        "account": "root_created_host", "name": "新主办方", "password": "123456", "group_code": "B",
+        "account": "root_created_host", "name": "新主办方", "password": "123456", "group_code": "Organizer",
     })
     assert created.status_code == 200
-    assert created.json()["data"]["group_code"] == "B"
+    assert created.json()["data"]["group_code"] == "Organizer"

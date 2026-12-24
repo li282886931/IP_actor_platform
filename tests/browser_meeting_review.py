@@ -41,8 +41,8 @@ def check_browser():
         project_id = response.json()["data"]["id"]
         page.add_init_script("""
           localStorage.setItem('starhub-login', 'true');
-          localStorage.setItem('starhub-role', 'B');
-          localStorage.setItem('starhub-user', JSON.stringify({account:'验收用户', role:'B', group_code:'B'}));
+          localStorage.setItem('starhub-role', 'Organizer');
+          localStorage.setItem('starhub-user', JSON.stringify({account:'验收用户', role:'Organizer', group_code:'Organizer'}));
         """)
         page.goto(f"http://127.0.0.1:5179/projects/{project_id}")
         page.wait_for_load_state("networkidle")

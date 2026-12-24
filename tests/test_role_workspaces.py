@@ -3,7 +3,7 @@ from sqlalchemy import inspect, text
 
 from test_main import app_module, db_module, make_test_client, make_temp_session
 from test_ai_user_isolation import login
-from app.models import Artist, Gate, Project, ProjectVersion, Risk, Tenant, TenantMember, User
+from app.models import Artist, Gate, Project, ProjectGrant, ProjectVersion, Risk, Tenant, TenantMember, User
 from app.services.auth import create_session_token, get_or_create_default_context
 
 
@@ -52,15 +52,42 @@ def test_artist_binding_validation_and_explicit_unbinding(workspace_client):
     assert client.post("/users", json=payload, headers=headers).status_code == 400
 
 
+def test_brand_audience_counts_people_once_across_cities_without_individual_data(workspace_client, monkeypatch):
+    from app.models import AudienceDemand
+    client, sessions = workspace_client
+    brand, ident = login(client, monkeypatch, 'brand_user')
+    viewer, person = login(client, monkeypatch, 'c_user')
+    tid, uid = ident['current_tenant']['id'], person['user']['id']
+    with sessions() as db:
+        aid = db.query(Artist).first().id
+        for city, month, status in [('杭州','2026-12','active'),('上海','2026-12','active'),('宁波','2026-12','cancelled'),('北京','2027-01','active')]:
+            db.add(AudienceDemand(tenant_id=tid,user_id=uid,artist_id=aid,city=city,month=month,status=status))
+        db.commit()
+    path='/workspaces/brand/audience?month=2026-12'
+    assert client.get(path).status_code == 401
+    assert client.get(path,headers=viewer).status_code == 403
+    result=client.get(path,headers=brand).json()['data']
+    assert result['people']==1 and result['intents']==2
+    assert {row['city'] for row in result['cities']}=={'杭州','上海'}
+    assert all(row['people']==1 and set(row)=={'city','people','intents'} for row in result['cities'])
+    assert client.get('/workspaces/brand/audience?month=2030-02',headers=brand).json()['data']['cities']==[]
+
+
 def test_workspaces_filter_tenant_and_artist_and_read_current_version(workspace_client, monkeypatch):
     client, sessions = workspace_client
     investor_headers, investor = login(client, monkeypatch, "investor_user")
     artist_headers, artist_identity = login(client, monkeypatch, "artist_user")
     tenant_id = investor["current_tenant"]["id"]
+    from app.models import AudienceDemand
+    from app.schemas.audience_demand import current_month
+    _, viewer = login(client, monkeypatch, 'c_user')
     with sessions() as db:
         artist = db.query(Artist).first()
         user = db.get(User, artist_identity["user"]["id"])
         user.artist_id = artist.id
+        for candidate in db.query(Artist).limit(2):
+            db.add(AudienceDemand(tenant_id=tenant_id,user_id=viewer['user']['id'],artist_id=candidate.id,
+                city='本人城市' if candidate.id==artist.id else '其他艺人城市',month=current_month(),status='active'))
         foreign = Tenant(name="外部空间")
         db.add(foreign)
         db.flush()
@@ -71,6 +98,10 @@ def test_workspaces_filter_tenant_and_artist_and_read_current_version(workspace_
         ]
         db.add_all(projects)
         db.flush()
+        db.add_all([
+            ProjectGrant(tenant_id=tenant_id,project_id=projects[0].id,user_id=investor['user']['id'],group_code='Investor',duties=['collaborate','finance'],status='active'),
+            ProjectGrant(tenant_id=tenant_id,project_id=projects[0].id,user_id=user.id,group_code='Artist',duties=['collaborate'],status='active'),
+        ])
         old = ProjectVersion(project_id=projects[0].id, version_no=1, input_snapshot={}, finance_result={"net_profit": 123})
         current = ProjectVersion(project_id=projects[0].id, version_no=2, input_snapshot={}, finance_result={
             "status": "calculated", "funding_gap": 0, "roi": 0, "net_profit": 0,
@@ -90,6 +121,7 @@ def test_workspaces_filter_tenant_and_artist_and_read_current_version(workspace_
     assert row["risks"][0]["title"] == "待核验合同"
     assert row["gates"][0]["name"] == "资金保障"
     artist_data = client.get("/workspaces/artist", headers=artist_headers).json()["data"]
+    assert artist_data['city_signals'] == [dict(city='本人城市',month=current_month(),people=1,source='本站观众想看登记')]
     assert [p["name"] for p in artist_data["projects"]] == ["我的机会"]
     assert "available_funds" not in artist_data["projects"][0]
     assert artist_data["artist"]["name"] != ""
@@ -98,7 +130,7 @@ def test_workspaces_filter_tenant_and_artist_and_read_current_version(workspace_
     with sessions() as db:
         db.add(TenantMember(tenant_id=other_tenant_id, user_id=investor["user"]["id"]))
         db.commit()
-    assert [p["name"] for p in client.get("/workspaces/investor", headers=forbidden).json()["data"]["projects"]] == ["其他空间"]
+    assert client.get("/workspaces/investor", headers=forbidden).json()["data"]["projects"] == []
 
 
 def test_non_admin_cannot_rebind_artist_and_disabled_session_is_rejected(workspace_client, monkeypatch):

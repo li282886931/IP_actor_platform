@@ -1,7 +1,10 @@
 import axios from 'axios'
 import { expireSession } from './authSession'
 
-export const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000'
+export function resolveApiBase(env) {
+  return env.VITE_API_BASE_URL || (env.PROD ? '/api' : 'http://127.0.0.1:8000')
+}
+export const API_BASE_URL = resolveApiBase(import.meta.env)
 export const REQUEST_TIMEOUT = 30000
 export const LONG_REQUEST_TIMEOUT = 300000
 const anonymousPath = path => /^\/(?:api\/)?(auth|public)\//.test(String(path || '').replace(/^https?:\/\/[^/]+/, '').split('?')[0])

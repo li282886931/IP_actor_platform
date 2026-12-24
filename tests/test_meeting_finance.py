@@ -5,6 +5,7 @@ from pydantic import ValidationError
 
 from app.schemas import ShowCalculationIn
 from app.services.finance import calculate_show_result
+from test_main import organizer_project_headers
 from test_main import make_test_client
 import main as app_module
 
@@ -65,11 +66,11 @@ def test_zero_occupancy_and_sponsor_covered_cost_do_not_produce_negative_breakev
 def test_full_version_snapshot_and_report_reuse_old_version(monkeypatch):
     client, session_factory = make_test_client(monkeypatch)
     try:
-        project = client.post("/projects", json={
+        project = client.post("/projects", headers=organizer_project_headers(), json={
             "name": "真实参数核验", "available_funds": 30000,
         }).json()["data"]
         inputs = complete_inputs(project_id=project["id"], sponsorship_income=10000)
-        calculation = client.post("/finance/show-calculation", json=inputs).json()["data"]
+        calculation = client.post("/finance/show-calculation", headers=organizer_project_headers(), json=inputs).json()["data"]
         db = session_factory()
         try:
             version = db.get(app_module.ProjectVersion, calculation["version_id"])
@@ -79,8 +80,8 @@ def test_full_version_snapshot_and_report_reuse_old_version(monkeypatch):
         finally:
             db.close()
 
-        client.post("/finance/show-calculation", json={**inputs, "artist_fee": 90000})
-        response = client.post(f"/projects/{project['id']}/feasibility-report", json={
+        client.post("/finance/show-calculation", headers=organizer_project_headers(), json={**inputs, "artist_fee": 90000})
+        response = client.post(f"/projects/{project['id']}/feasibility-report", headers=organizer_project_headers(), json={
             "version_id": calculation["version_id"], "use_ai_copy": False,
         })
         assert response.status_code == 200
@@ -97,12 +98,12 @@ def test_full_version_snapshot_and_report_reuse_old_version(monkeypatch):
 def test_report_without_real_deduction_rate_does_not_invent_default(monkeypatch):
     client, _ = make_test_client(monkeypatch)
     try:
-        project = client.post("/projects", json={
+        project = client.post("/projects", headers=organizer_project_headers(), json={
             "name": "扣率待确认", **{k: v for k, v in complete_inputs().items()
                               if k in {"expected_attendance", "avg_ticket_price", "artist_fee",
                                        "venue_cost", "marketing_cost", "production_cost"}},
         }).json()["data"]
-        response = client.post(f"/projects/{project['id']}/feasibility-report", json={})
+        response = client.post(f"/projects/{project['id']}/feasibility-report", headers=organizer_project_headers(), json={})
         assert response.status_code == 400
         assert "tax_fee_rate" in response.json()["detail"]["missing_fields"]
     finally:
@@ -112,12 +113,12 @@ def test_report_without_real_deduction_rate_does_not_invent_default(monkeypatch)
 def test_saved_project_capacity_is_validated_before_version_creation(monkeypatch):
     client, factory = make_test_client(monkeypatch)
     try:
-        project = client.post("/projects", json={
+        project = client.post("/projects", headers=organizer_project_headers(), json={
             "name": "容量核验", "venue_capacity": 100, "avg_ticket_price": 100,
         }).json()["data"]
         inputs = complete_inputs(project_id=project["id"], expected_attendance=101)
         del inputs["venue_capacity"]
-        response = client.post("/finance/show-calculation", json=inputs)
+        response = client.post("/finance/show-calculation", headers=organizer_project_headers(), json=inputs)
         assert response.status_code == 422
         db = factory()
         try:
@@ -131,12 +132,12 @@ def test_saved_project_capacity_is_validated_before_version_creation(monkeypatch
 def test_repeated_calculation_reuses_version_and_incomplete_input_clears_calculated_status(monkeypatch):
     client, factory = make_test_client(monkeypatch)
     try:
-        project = client.post("/projects", json={"name": "重复测算核验"}).json()["data"]
+        project = client.post("/projects", headers=organizer_project_headers(), json={"name": "重复测算核验"}).json()["data"]
         inputs = complete_inputs(project_id=project["id"])
-        first = client.post("/finance/show-calculation", json=inputs).json()["data"]
-        second = client.post("/finance/show-calculation", json=inputs).json()["data"]
+        first = client.post("/finance/show-calculation", headers=organizer_project_headers(), json=inputs).json()["data"]
+        second = client.post("/finance/show-calculation", headers=organizer_project_headers(), json=inputs).json()["data"]
         assert second["version_id"] == first["version_id"]
-        pending = client.post("/finance/show-calculation", json={**inputs, "tax_fee_rate": None}).json()["data"]
+        pending = client.post("/finance/show-calculation", headers=organizer_project_headers(), json={**inputs, "tax_fee_rate": None}).json()["data"]
         assert pending["status"] == "pending_input"
         assert pending["project_status"] == "pending_input"
         db = factory()

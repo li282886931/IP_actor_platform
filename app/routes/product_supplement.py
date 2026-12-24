@@ -7,13 +7,13 @@ from app.core.responses import json_ok
 from app.database import get_db
 from app.models import Artist, DecisionReport, ProjectWorkEvent, Task
 from app.routes.decision_platform import context, proof, require_role, get_rule
-from app.schemas.product_supplement import ConfigIn, AssessIn, DispatchIn, VerifyIn
+from app.schemas.product_supplement import ConfigIn, AssessIn, DispatchIn, TicketScenarioIn, VerifyIn
 from app.services.collaboration import history, mutate, project_access, serialize, member
-from app.services.product_supplement import assess, catalog, collect_sources
+from app.services.product_supplement import assess, catalog, collect_sources, finance
 from app.services.project_data import build_project_data
 
 router = APIRouter()
-READ_ROLES = {'B', 'Investor', 'Brand', 'G', 'Artist'}
+READ_ROLES = {'Organizer', 'Investor', 'Brand', 'Government', 'Artist'}
 
 
 def event(db, ctx, project_id, row_id, kind):
@@ -47,15 +47,40 @@ def validate_source(db, project_id, source, as_of):
         raise HTTPException(422, '媒体与巡演资料须保持待核验；请用一手或二手凭证交叉核验')
 
 
+@router.get('/projects/{project_id}/ticket-scenarios')
+def latest_ticket_scenario(project_id: int, db=Depends(get_db), ctx=Depends(context)):
+    require_role(ctx, {'Organizer'})
+    project_access(db, ctx, project_id, duty='finance')
+    row = db.query(ProjectWorkEvent).filter_by(project_id=project_id, tenant_id=ctx.tenant.id,
+        event_type='supplement_ticket_scenario').order_by(ProjectWorkEvent.id.desc()).first()
+    return json_ok(serialize(row) if row else None)
+
+
+@router.post('/projects/{project_id}/ticket-scenarios')
+def ticket_scenario(project_id: int, body: TicketScenarioIn, persist: bool = False,
+                    db=Depends(get_db), ctx=Depends(context)):
+    require_role(ctx, {'Organizer'})
+    project_access(db, ctx, project_id, duty='finance')
+    if persist:
+        project_access(db, ctx, project_id, duty='manage')
+    inputs = body.model_dump(exclude={'request_key'}, mode='json')
+    result = finance(inputs, {'net_ticket_rate': body.net_ticket_rate}, require_sources=False)
+    payload = {'inputs': inputs, 'result': result, 'verification_status': 'pending'}
+    if not persist:
+        return json_ok(payload)
+    return json_ok(mutate(db, ctx, f'supplement/{project_id}/ticket-scenarios', body,
+                          lambda: save(db, ctx, project_id, 'ticket_scenario', payload)))
+
+
 @router.get('/projects/{project_id}/supplement')
 def workspace(project_id: int, db=Depends(get_db), ctx=Depends(context)):
     require_role(ctx, READ_ROLES)
-    project_access(db, ctx, project_id, duty='finance' if ctx.user.group_code in {'B', 'Investor'} else 'collaborate')
+    project_access(db, ctx, project_id, duty='finance' if ctx.user.group_code in {'Organizer', 'Investor'} else 'collaborate')
     base = db.query(ProjectWorkEvent).filter_by(tenant_id=ctx.tenant.id, project_id=project_id)
-    kinds = ('config', 'assessment', 'review') if ctx.user.group_code == 'B' else ('assessment',)
+    kinds = ('config', 'assessment', 'review') if ctx.user.group_code == 'Organizer' else ('assessment',)
     rows = [row for kind in kinds for row in base.filter_by(event_type=f'supplement_{kind}')
             .order_by(ProjectWorkEvent.id.desc()).limit(100).all()]
-    if ctx.user.group_code == 'B':
+    if ctx.user.group_code == 'Organizer':
         return json_ok({'catalog': catalog(), 'configs': [serialize(r) for r in rows if r.event_type == 'supplement_config'],
                         'assessments': [serialize(r) for r in rows if r.event_type == 'supplement_assessment'],
                         'reviews': [serialize(r) for r in rows if r.event_type == 'supplement_review'], 'visibility': 'internal'})
@@ -70,7 +95,7 @@ def workspace(project_id: int, db=Depends(get_db), ctx=Depends(context)):
 
 @router.post('/projects/{project_id}/supplement/config')
 def configure(project_id: int, body: ConfigIn, db=Depends(get_db), ctx=Depends(context)):
-    require_role(ctx, {'B'})
+    require_role(ctx, {'Organizer'})
     project_access(db, ctx, project_id, duty='manage')
     project_access(db, ctx, project_id, duty='finance')
     def operation():
@@ -92,7 +117,7 @@ def configure(project_id: int, body: ConfigIn, db=Depends(get_db), ctx=Depends(c
 
 @router.post('/projects/{project_id}/supplement/assess')
 def calculate(project_id: int, body: AssessIn, db=Depends(get_db), ctx=Depends(context)):
-    require_role(ctx, {'B'})
+    require_role(ctx, {'Organizer'})
     project_access(db, ctx, project_id, duty='manage')
     project_access(db, ctx, project_id, duty='finance')
     def operation():
@@ -126,7 +151,7 @@ def calculate(project_id: int, body: AssessIn, db=Depends(get_db), ctx=Depends(c
 
 @router.post('/projects/{project_id}/supplement/dispatch')
 def dispatch(project_id: int, body: DispatchIn, db=Depends(get_db), ctx=Depends(context)):
-    require_role(ctx, {'B'})
+    require_role(ctx, {'Organizer'})
     project_access(db, ctx, project_id, duty='manage')
     project_access(db, ctx, project_id, duty='finance')
     def operation():
@@ -163,7 +188,7 @@ def dispatch(project_id: int, body: DispatchIn, db=Depends(get_db), ctx=Depends(
 
 @router.post('/projects/{project_id}/supplement/verify')
 def verify(project_id: int, body: VerifyIn, db=Depends(get_db), ctx=Depends(context)):
-    require_role(ctx, {'B'})
+    require_role(ctx, {'Organizer'})
     project_access(db, ctx, project_id, duty='manage')
     project_access(db, ctx, project_id, duty='finance')
     def operation():

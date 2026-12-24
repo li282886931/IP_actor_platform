@@ -21,6 +21,27 @@ EXCLUDED_FRAMEWORK_PATHS = {
 }
 
 EXPECTED_ROUTE_SIGNATURES = {
+    ("GET", "/artist-entry/applications"),
+    ("GET", "/artist-entry/card"),
+    ("POST", "/artist-entry/card"),
+    ("GET", "/artist-entry/manage/openings"),
+    ("POST", "/artist-entry/manage/openings/{opening_id}"),
+    ("GET", "/artist-entry/openings"),
+    ("POST", "/artist-entry/openings"),
+    ("GET", "/artist-entry/openings/{opening_id}"),
+    ("POST", "/artist-entry/openings/{opening_id}/apply"),
+    ("POST", "/artist-entry/openings/{opening_id}/approve"),
+    ("GET", "/artist-entry/openings/{opening_id}/applications"),
+    ("POST", "/artist-entry/openings/{opening_id}/applications/{application_id}"),
+    ("POST", "/auth/miniapp-login"),
+    ("GET", "/collaboration/brand-discovery"),
+    ("POST", "/collaboration/brand-discovery/{project_id}"),
+    ("POST", "/collaboration/brand-interests"),
+    ("POST", "/collaboration/brand-interests/{interest_id}/review"),
+    ("GET", "/projects/{project_id}/weather-forecast"),
+    ("GET", "/workspaces/brand/audience"),
+    ("GET", "/projects/{project_id}/ticket-scenarios"),
+    ("POST", "/projects/{project_id}/ticket-scenarios"),
     ("GET", "/projects/{project_id}/supplement"),
     ("POST", "/projects/{project_id}/supplement/config"),
     ("POST", "/projects/{project_id}/supplement/assess"),
@@ -78,6 +99,7 @@ EXPECTED_ROUTE_SIGNATURES = {
     ("POST", "/collaboration/show-binding"),
     ("POST", "/collaboration/shows/update"),
     ("GET", "/workspaces/admin"),
+    ("GET", "/workspaces/source-review"),
     ("GET", "/workspaces/business"),
     ("GET", "/workspaces/brand"),
     ("GET", "/workspaces/government"),
@@ -196,6 +218,7 @@ EXPECTED_ROUTE_SIGNATURES = {
 }
 
 EXPECTED_TABLE_NAMES = {
+    "brand_discovery", "brand_interests",
     "artist_ranking_entries",
     "surveys", "survey_versions", "survey_participants",
     "survey_submissions", "survey_answers", "survey_audits",

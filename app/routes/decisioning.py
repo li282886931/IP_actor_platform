@@ -1,9 +1,11 @@
 from app.core.responses import json_ok
+from app.core.dependencies import project_write_context
 from app.database import get_db
 from app.models import AlertEvent
 from app.models import Artist
 from app.models import Assumption
 from app.models import CaseOutcome
+from app.models import CollaborationItem
 from app.models import ConversionAssumption
 from app.models import DataAsset
 from app.models import DataRecord
@@ -35,6 +37,7 @@ from app.services import get_or_create_default_context
 from app.services import serialize_gate
 from app.services import serialize_risk
 from app.services import serialize_task
+from app.services.collaboration import member, project_access
 from datetime import datetime
 from datetime import timezone
 from fastapi import APIRouter
@@ -50,11 +53,9 @@ router = APIRouter()
 
 
 @router.post('/decisions')
-def create_decision(payload: DecisionIn, db: Session = Depends(get_db)):
-    tenant, user = get_or_create_default_context(db)
-    project = db.query(Project).filter(Project.id == payload.project_id, Project.tenant_id == tenant.id).first()
-    if not project:
-        raise HTTPException(status_code=404, detail='Project not found')
+def create_decision(payload: DecisionIn, db: Session = Depends(get_db), ctx=Depends(project_write_context)):
+    user = ctx.user
+    project = project_access(db, ctx, payload.project_id, duty="manage")
     version = db.query(ProjectVersion).filter(
         ProjectVersion.id == payload.version_id,
         ProjectVersion.project_id == project.id,
@@ -83,26 +84,42 @@ def create_decision(payload: DecisionIn, db: Session = Depends(get_db)):
     })
 
 @router.get('/tasks')
-def list_tasks(project_id: Optional[int] = None, db: Session = Depends(get_db)):
-    tenant_id = get_default_tenant_id(db)
-    query = db.query(Task, Project.name, User.name).join(Project, Task.project_id == Project.id).outerjoin(User, Task.assignee_id == User.id).filter(Project.tenant_id == tenant_id)
-    if project_id:
-        query = query.filter(Task.project_id == project_id)
-    tasks = query.order_by(Task.id.desc()).all()
+def list_tasks(project_id: Optional[int] = None, db: Session = Depends(get_db), ctx=Depends(project_write_context)):
+    query = db.query(Task, Project.name, User.name).join(Project, Task.project_id == Project.id).outerjoin(
+        User, Task.assignee_id == User.id).filter(Project.tenant_id == ctx.tenant.id)
+    query = query.filter(Task.project_id.in_(authorized_project_ids(db, ctx, project_id, duty="manage")))
     return json_ok([
         serialize_task(task, project_name=project_name, assignee_name=assignee_name)
-        for task, project_name, assignee_name in tasks
+        for task, project_name, assignee_name in query.order_by(Task.id.desc())
     ])
 
+
+def authorized_project_ids(db, ctx, project_id, *, duty):
+    if project_id is not None:
+        return [project_access(db, ctx, project_id, duty=duty).id]
+    visible = []
+    for project in db.query(Project).filter_by(tenant_id=ctx.tenant.id):
+        try:
+            project_access(db, ctx, project.id, duty=duty)
+        except HTTPException:
+            continue
+        visible.append(project.id)
+    return visible
+
+
+def require_legacy_task_control(db, ctx, task):
+    project_access(db, ctx, task.project_id, duty="manage")
+    if db.query(CollaborationItem.id).filter_by(tenant_id=ctx.tenant.id, task_id=task.id).first():
+        raise HTTPException(403, "请在协作工作台处理此任务")
+
+
 @router.post('/tasks')
-def create_task(payload: TaskIn, db: Session = Depends(get_db)):
-    tenant_id = get_default_tenant_id(db)
-    project = db.query(Project).filter(Project.id == payload.project_id, Project.tenant_id == tenant_id).first()
-    if not project:
-        raise HTTPException(status_code=404, detail='Project not found')
+def create_task(payload: TaskIn, db: Session = Depends(get_db), ctx=Depends(project_write_context)):
+    project = project_access(db, ctx, payload.project_id, duty="manage")
     assignee = None
     if payload.assignee_id is not None:
-        assignee = db.query(User).filter(User.id == payload.assignee_id, User.status == 'active').first()
+        assignee = member(db, ctx, payload.assignee_id)
+        project_access(db, ctx, project.id, user=assignee)
     task = Task(
         project_id=project.id,
         assignee_id=payload.assignee_id,
@@ -117,8 +134,8 @@ def create_task(payload: TaskIn, db: Session = Depends(get_db)):
     return json_ok(serialize_task(task, project_name=project.name, assignee_name=assignee.name if assignee else None))
 
 @router.post('/tasks/{task_id}/accept')
-def accept_task(task_id: int, db: Session = Depends(get_db)):
-    tenant, user = get_or_create_default_context(db)
+def accept_task(task_id: int, db: Session = Depends(get_db), ctx=Depends(project_write_context)):
+    tenant, user = ctx.tenant, ctx.user
     task_row = db.query(Task, Project.name).join(Project, Task.project_id == Project.id).filter(
         Task.id == task_id,
         Project.tenant_id == tenant.id,
@@ -126,6 +143,7 @@ def accept_task(task_id: int, db: Session = Depends(get_db)):
     if not task_row:
         raise HTTPException(status_code=404, detail='Task not found')
     task, project_name = task_row
+    require_legacy_task_control(db, ctx, task)
     if task.status in {'submitted', 'completed'}:
         raise HTTPException(status_code=409, detail='Task has already been submitted')
     if task.assignee_id is None:
@@ -142,18 +160,20 @@ def accept_task(task_id: int, db: Session = Depends(get_db)):
     ))
 
 @router.post('/tasks/actions/batch')
-def batch_task_action(payload: TaskBatchActionIn, db: Session = Depends(get_db)):
+def batch_task_action(payload: TaskBatchActionIn, db: Session = Depends(get_db), ctx=Depends(project_write_context)):
     task_ids = list(dict.fromkeys(payload.task_ids))
     if not task_ids:
         raise HTTPException(status_code=400, detail='Select at least one task')
 
-    tenant, user = get_or_create_default_context(db)
+    tenant, user = ctx.tenant, ctx.user
     task_rows = db.query(Task, Project.name).join(Project, Task.project_id == Project.id).filter(
         Task.id.in_(task_ids),
         Project.tenant_id == tenant.id,
     ).all()
     if len(task_rows) != len(task_ids):
         raise HTTPException(status_code=404, detail='Task not found')
+    for task, _ in task_rows:
+        require_legacy_task_control(db, ctx, task)
 
     blocked_tasks = [task for task, _ in task_rows if task.status in {'submitted', 'completed'}]
     if blocked_tasks:
@@ -193,15 +213,15 @@ def batch_task_action(payload: TaskBatchActionIn, db: Session = Depends(get_db))
     })
 
 @router.post('/tasks/{task_id}/submit')
-def submit_task(task_id: int, payload: TaskSubmitIn, db: Session = Depends(get_db)):
-    tenant_id = get_default_tenant_id(db)
+def submit_task(task_id: int, payload: TaskSubmitIn, db: Session = Depends(get_db), ctx=Depends(project_write_context)):
     task_row = db.query(Task, Project.name, User.name).join(Project, Task.project_id == Project.id).outerjoin(User, Task.assignee_id == User.id).filter(
         Task.id == task_id,
-        Project.tenant_id == tenant_id,
+        Project.tenant_id == ctx.tenant.id,
     ).first()
     if not task_row:
         raise HTTPException(status_code=404, detail='Task not found')
     task, project_name, assignee_name = task_row
+    require_legacy_task_control(db, ctx, task)
     evidence_ids = payload.evidence_ids or []
     if evidence_ids:
         existing_count = db.query(Evidence).filter(
@@ -714,20 +734,14 @@ def approve_calibration_candidate(calibration_id: int, db: Session = Depends(get
     })
 
 @router.get('/gates')
-def list_gates(project_id: Optional[int] = None, db: Session = Depends(get_db)):
-    tenant_id = get_default_tenant_id(db)
-    query = db.query(Gate).join(Project, Gate.project_id == Project.id).filter(Project.tenant_id == tenant_id)
-    if project_id:
-        query = query.filter(Gate.project_id == project_id)
+def list_gates(project_id: Optional[int] = None, db: Session = Depends(get_db), ctx=Depends(project_write_context)):
+    query = db.query(Gate).filter(Gate.project_id.in_(authorized_project_ids(db, ctx, project_id, duty="finance")))
     gates = query.order_by(Gate.id.desc()).all()
     return json_ok([serialize_gate(gate) for gate in gates])
 
 @router.post('/gates')
-def create_gate(payload: GateIn, db: Session = Depends(get_db)):
-    tenant_id = get_default_tenant_id(db)
-    project = db.query(Project).filter(Project.id == payload.project_id, Project.tenant_id == tenant_id).first()
-    if not project:
-        raise HTTPException(status_code=404, detail='Project not found')
+def create_gate(payload: GateIn, db: Session = Depends(get_db), ctx=Depends(project_write_context)):
+    project = project_access(db, ctx, payload.project_id, duty="manage")
     gate = Gate(
         project_id=project.id,
         name=payload.name,
@@ -741,20 +755,14 @@ def create_gate(payload: GateIn, db: Session = Depends(get_db)):
     return json_ok(serialize_gate(gate))
 
 @router.get('/risks')
-def list_risks(project_id: Optional[int] = None, db: Session = Depends(get_db)):
-    tenant_id = get_default_tenant_id(db)
-    query = db.query(Risk).join(Project, Risk.project_id == Project.id).filter(Project.tenant_id == tenant_id)
-    if project_id:
-        query = query.filter(Risk.project_id == project_id)
+def list_risks(project_id: Optional[int] = None, db: Session = Depends(get_db), ctx=Depends(project_write_context)):
+    query = db.query(Risk).filter(Risk.project_id.in_(authorized_project_ids(db, ctx, project_id, duty="finance")))
     risks = query.order_by(Risk.id.desc()).all()
     return json_ok([serialize_risk(risk) for risk in risks])
 
 @router.post('/risks')
-def create_risk(payload: RiskIn, db: Session = Depends(get_db)):
-    tenant_id = get_default_tenant_id(db)
-    project = db.query(Project).filter(Project.id == payload.project_id, Project.tenant_id == tenant_id).first()
-    if not project:
-        raise HTTPException(status_code=404, detail='Project not found')
+def create_risk(payload: RiskIn, db: Session = Depends(get_db), ctx=Depends(project_write_context)):
+    project = project_access(db, ctx, payload.project_id, duty="manage")
     risk = Risk(
         project_id=project.id,
         title=payload.title,

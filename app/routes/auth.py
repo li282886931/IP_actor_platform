@@ -1,4 +1,5 @@
 from app.core.responses import json_ok
+from app.core.client_roles import mobile_identity
 from app.database import get_db
 from app.infrastructure.cache import redis_delete
 from app.infrastructure.cache import redis_get_json
@@ -14,6 +15,7 @@ from app.services import hash_password
 from app.services import password_needs_rehash
 from app.services import serialize_user
 from app.services import verify_password
+from app.services.auth import normalize_profile_name
 from datetime import datetime
 from datetime import timedelta
 from datetime import timezone
@@ -117,14 +119,31 @@ def validate_captcha_challenge(captcha_id: str, captcha_code: str):
         return False
     return (captcha_code or '').strip().upper() == (payload.get('code') or '').upper()
 
+def require_miniapp_business_user(user):
+    if user.group_code == 'root' or user.account.casefold() == 'root':
+        raise HTTPException(status_code=403, detail='管理员账号请在 Web 工作台登录。')
+
+
+@router.post('/auth/miniapp-login')
+def miniapp_login(payload: WebLoginIn, request: Request, db: Session = Depends(get_db)):
+    return password_login(payload, db, request, miniapp=True)
+
+
 @router.post('/auth/web-login')
-def web_login(payload: WebLoginIn, db: Session = Depends(get_db)):
+def web_login(payload: WebLoginIn, request: Request, db: Session = Depends(get_db)):
+    # Existing miniapp builds use this shared endpoint with their client header.
+    return password_login(payload, db, request, miniapp=request.headers.get('x-client-source', '').lower() == 'mp')
+
+
+def password_login(payload, db, request, *, miniapp):
     if not validate_captcha_challenge(payload.captcha_id, payload.captcha_code):
         raise HTTPException(status_code=401, detail='Invalid captcha')
     tenant, _ = get_or_create_default_context(db)
     user = db.query(User).filter(User.account == payload.account, User.status == 'active').first()
     if not user or not verify_password(payload.password, user.password_hash):
         raise HTTPException(status_code=401, detail='Invalid account or password')
+    if miniapp:
+        require_miniapp_business_user(user)
     if password_needs_rehash(user.password_hash):
         user.password_hash = hash_password(payload.password)
         db.commit()
@@ -132,9 +151,9 @@ def web_login(payload: WebLoginIn, db: Session = Depends(get_db)):
     token = create_session_token(user.id, tenant.id)
     return json_ok({
         "token": token,
-        "user": serialize_user(user),
+        "user": mobile_identity(serialize_user(user), request),
         "current_tenant": {"id": tenant.id, "name": tenant.name, "status": tenant.status},
-        "source": "web",
+        "source": "mp" if miniapp else "web",
     })
 
 @router.get('/auth/captcha')
@@ -158,6 +177,7 @@ def wechat_login(payload: WechatLoginIn, request: Request, db: Session = Depends
     if not user:
         raise HTTPException(status_code=403, detail='Phone number is not linked to any account')
 
+    require_miniapp_business_user(user)
     ensure_login_membership(db, tenant, user)
     openid = session.get('openid') or ''
     unionid = session.get('unionid') or ''
@@ -172,13 +192,15 @@ def wechat_login(payload: WechatLoginIn, request: Request, db: Session = Depends
             raise HTTPException(status_code=409, detail='WeChat account is already linked to another user')
         user.unionid = unionid
 
-    user.name = payload.name or user.name
+    profile_name = normalize_profile_name(payload.name)
+    if profile_name:
+        user.name = profile_name
     user.status = 'active'
     db.commit()
     db.refresh(user)
     return json_ok({
         "token": create_session_token(user.id, tenant.id),
-        "user": serialize_user(user),
+        "user": mobile_identity(serialize_user(user), request),
         "current_tenant": {"id": tenant.id, "name": tenant.name, "status": tenant.status},
         "source": "wechat",
     })

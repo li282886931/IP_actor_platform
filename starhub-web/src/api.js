@@ -33,6 +33,7 @@ export const getArtistWorkspace = () => API.get('/workspaces/artist', { headers:
 export const getAdminWorkspace = () => API.get('/workspaces/admin', { headers: generationHeaders() })
 export const getBusinessWorkspace = () => API.get('/workspaces/business', { headers: generationHeaders() })
 export const getBrandWorkspace = () => API.get('/workspaces/brand', { headers: generationHeaders() })
+export const getBrandAudience = month => API.get('/workspaces/brand/audience', { headers: generationHeaders(), params: {month: month || undefined} })
 export const getGovernmentWorkspace = () => API.get('/workspaces/government', { headers: generationHeaders() })
 export const getAudienceWorkspace = () => API.get('/workspaces/audience', { headers: generationHeaders() })
 export const getAudienceDemand = (params) => API.get('/collaboration/audience-demand', { params, headers: generationHeaders() })

@@ -35,7 +35,7 @@ it.each([false, true])('opens a public survey outside login guard, logged in: %s
 it.each(['/operations/surveys', '/operations/surveys/17'])('routes B survey management at %s', async path => {
   localStorage.setItem('starhub-login', 'true')
   localStorage.setItem('starhub-token', 'survey-session')
-  localStorage.setItem('starhub-user', JSON.stringify({ id: 2, group_code: 'B', name: '主办方' }))
+  localStorage.setItem('starhub-user', JSON.stringify({ id: 2, group_code: 'Organizer', name: '主办方' }))
   window.history.replaceState({}, '', path)
   render(<BrowserRouter><App /></BrowserRouter>)
   expect(await screen.findByRole('heading', { name: '调查问卷管理' })).toBeInTheDocument()
@@ -44,9 +44,9 @@ it.each(['/operations/surveys', '/operations/surveys/17'])('routes B survey mana
 })
 
 it('limits survey navigation and detail access to B', () => {
-  expect(navigationByRole.B.some(i => i.to === '/operations/surveys')).toBe(true)
-  expect(canAccessRoute('B', '/operations/surveys/17')).toBe(true)
-  for (const role of ['Admin', 'C', 'Artist', 'Brand', 'G', 'Investor']) {
+  expect(navigationByRole.Organizer.some(i => i.to === '/operations/surveys')).toBe(true)
+  expect(canAccessRoute('Organizer', '/operations/surveys/17')).toBe(true)
+  for (const role of ['Admin', 'Audience', 'Artist', 'Brand', 'Government', 'Investor']) {
     expect(canAccessRoute(role, '/operations/surveys')).toBe(false)
     expect(canAccessRoute(role, '/operations/surveys/17')).toBe(false)
   }

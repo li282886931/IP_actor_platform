@@ -1,6 +1,17 @@
 // Pure business contracts, shared with the React workbench and unit tests.
+import { intakeNumericFields } from './harness.js'
+// Cached sessions can outlive the server upgrade.
+export function upgradeStoredUser(user) {
+  if (!user) return user
+  const legacy = {B:'Organizer', G:'Government', C:'Audience'}
+  const result = {...user}
+  for (const key of ['group_code','role']) {
+    if (Object.prototype.hasOwnProperty.call(legacy,user[key])) result[key]=legacy[user[key]]
+  }
+  return result
+}
 export const roles = {B:'主办方',I:'资方',BR:'品牌方',G:'政府 / 文旅',A:'艺人',C:'观众',AD:'管理员',X:'账号',H:'数据调用'}
-export const rolePrefix = {B:'B',Investor:'I',Brand:'BR',G:'G',Artist:'A',C:'C',root:'AD',Admin:'AD'}
+export const rolePrefix = {Organizer:'B',Investor:'I',Brand:'BR',Government:'G',Artist:'A',Audience:'C',root:'AD',Admin:'AD'}
 export function baseCode(code) { return code.replace(/D$|F\d+$|V\d+$/,'').replace(/([A-Z]+\d+)[a-z]$/,'$1') }
 export function canVisit(screen, user) {
   if (!screen || !user) return false
@@ -69,8 +80,12 @@ export function displayRows(data) {
   if (!Array.isArray(rows)) return []
   return rows.map((row,index)=>({id:row.id ?? index,title:cleanText(row.title || row.name || row.source_name || row.label || '记录'),
     status:cleanText(row.status || row.verification_status || ''),
-    fields:Object.entries({...row,...(row.finance_snapshot || {})}).filter(([k,v])=>k in labels && v!==null && typeof v!=='object')
+    fields:Object.entries({...row,...(row.finance_snapshot || row.finance_result || {}),...financeSummary(row)}).filter(([k,v])=>k in labels && v!=null && typeof v!=='object')
       .map(([k,v])=>({label:labels[k],value:cleanText(v)})),raw:row}))
+}
+function financeSummary(row) {
+  const scenario=(row.scenarios || row.finance_result?.scenarios)?.neutral
+  return scenario ? {total_revenue:scenario.revenue,profit:scenario.profit} : {}
 }
 export function sourceRows(data) {
   if (!Array.isArray(data?.sources)) return displayRows(data)
@@ -79,18 +94,38 @@ export function sourceRows(data) {
 export function userPayload(fields) {
   const result={account:String(fields.account || '').trim(),name:String(fields.name || '').trim(),password:String(fields.password || ''),phone:String(fields.phone || '').trim(),group_code:fields.group_code}
   if (!result.account || !result.name || !result.password) throw new Error('请填写账号、姓名和密码。')
-  if (!['B','Investor','Brand','G','Artist','C'].includes(result.group_code)) throw new Error('请选择角色。')
+  if (!['Organizer','Investor','Brand','Government','Artist','Audience'].includes(result.group_code)) throw new Error('请选择角色。')
   if (result.phone && !/^1\d{10}$/.test(result.phone)) throw new Error('请输入有效的手机号。')
-  if (fields.artist_id) result.artist_id=Number(fields.artist_id)
-  if (result.group_code==='Artist' && (!Number.isSafeInteger(result.artist_id) || result.artist_id<1)) throw new Error('艺人账号需选择真实艺人。')
+  if (result.group_code==='Artist' && fields.artist_id != null && fields.artist_id !== '') {
+    result.artist_id=Number(fields.artist_id)
+    if (!Number.isSafeInteger(result.artist_id) || result.artist_id<1) throw new Error('请选择有效的艺人资料。')
+  }
   return result
 }
 export function validateIntent(fields) {
-  if (![fields.artist_name,fields.city,fields.description].some(v=>String(v||'').trim())) {
+  if (![fields.name,fields.artist_name,fields.city,fields.description].some(v=>String(v||'').trim())) {
     throw new Error('请至少填写艺人、城市或演出想法中的一项。')
   }
-  return { ...fields, name:String(fields.name || fields.artist_name || fields.city || '演出意向').trim(),
+  const {budget_limit,entry_date,exit_date,...body}=fields
+  for(const key of [...Object.keys(intakeNumericFields).filter(key=>key!=='budget_limit'),'ticket_tiers'])delete body[key]
+  return { ...body, ...intakeParameters(fields), name:String(fields.name || fields.artist_name || fields.city || '演出意向').trim(),
     type:fields.type || 'concert',artist_name:String(fields.artist_name||'').trim(),city:String(fields.city||'').trim() }
+}
+export function intakeParameters(fields) {
+  const body={}
+  const integer=(value,label)=>{
+    if(value==null || String(value).trim()==='' || !Number.isSafeInteger(Number(value)) || Number(value)<0) {
+      throw new Error(label+'须为非负整数。')
+    }
+    return Number(value)
+  }
+  for(const [key,label] of Object.entries(intakeNumericFields)) {
+    if(key!=='budget_limit' && fields[key]!=null && String(fields[key]).trim()!=='')body[key]=integer(fields[key],label)
+  }
+  if(Array.isArray(fields.ticket_tiers) && fields.ticket_tiers.length)body.ticket_tiers=fields.ticket_tiers.map(tier=>({
+    ...tier, price:integer(tier.price,'票档价格'), quantity:integer(tier.quantity,'票档张数'),
+  }))
+  return body
 }
 export function financePayload(fields, projectId) {
   const payload={project_id:Number(projectId)}

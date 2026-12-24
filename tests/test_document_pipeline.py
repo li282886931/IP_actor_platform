@@ -1,3 +1,4 @@
+from test_main import organizer_project_headers
 import os
 import sys
 from pathlib import Path
@@ -48,7 +49,7 @@ def create_csv_job(client, tmp_path: Path):
         encoding="utf-8",
     )
     project = client.post(
-        "/projects",
+        "/projects", headers=organizer_project_headers(),
         json={"name": "批量导入容器项目", "artist_name": "测试艺人", "city": "全国"},
     ).json()["data"]
     evidence = client.post(
@@ -185,7 +186,7 @@ def test_binary_xls_is_explicitly_unsupported(monkeypatch, tmp_path):
     xls_path = tmp_path / "legacy.xls"
     xls_path.write_bytes(b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1legacy")
     try:
-        project = client.post("/projects", json={"name": "旧表格导入"}).json()["data"]
+        project = client.post("/projects", headers=organizer_project_headers(), json={"name": "旧表格导入"}).json()["data"]
         evidence = client.post(
             "/evidences/upload",
             json={
@@ -464,7 +465,7 @@ def test_ocr_failure_marks_job_for_manual_input_without_facts(monkeypatch, tmp_p
         ),
     )
     try:
-        project = client.post("/projects", json={"name": "扫描材料项目"}).json()["data"]
+        project = client.post("/projects", headers=organizer_project_headers(), json={"name": "扫描材料项目"}).json()["data"]
         evidence = client.post(
             "/evidences/upload",
             json={
@@ -525,7 +526,7 @@ def test_remote_object_is_materialized_before_document_parsing(monkeypatch, tmp_
 
     monkeypatch.setattr(object_storage, "download_object_to_tempfile", fake_download)
     try:
-        project = client.post("/projects", json={"name": "远端解析容器项目"}).json()["data"]
+        project = client.post("/projects", headers=organizer_project_headers(), json={"name": "远端解析容器项目"}).json()["data"]
         evidence = client.post(
             "/evidences/upload",
             json={

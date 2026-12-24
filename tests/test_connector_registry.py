@@ -19,6 +19,7 @@ from app.services.connector_registry import (
 )
 from app.services.serializers import serialize_data_source
 from test_ai_user_isolation import login
+from test_main import organizer_project_headers
 from test_main import app_module, make_test_client
 
 
@@ -173,7 +174,8 @@ def test_missing_credential_fails_before_network(monkeypatch):
     }
 
 
-def test_unknown_adapter_and_unregistered_skill_are_never_loaded():
+def test_unknown_adapter_and_unregistered_skill_are_never_loaded(monkeypatch):
+    monkeypatch.delitem(connector_runtime.SKILL_RUNNER_REGISTRY, 'market_research_skill', raising=False)
     assert connector_runtime.connector_adapter("some.module:run") is None
     result = connector_runtime.test_registration(
         source(scope_config={}),
@@ -516,7 +518,7 @@ def test_vendor_collection_is_idempotent_and_creates_reviewable_evidence(
         lambda *args, **kwargs: Response(),
     )
     project = client.post(
-        "/projects",
+        "/projects", headers=organizer_project_headers(),
         json={"name": "连接器幂等项目", "city": "杭州"},
     ).json()["data"]
     source_data = client.post("/data-sources", json={

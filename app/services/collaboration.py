@@ -5,7 +5,7 @@ import json
 
 from fastapi import HTTPException
 from pydantic import ValidationError
-from sqlalchemy import or_
+from sqlalchemy import null, or_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm.exc import StaleDataError
 
@@ -17,14 +17,14 @@ from app.models import (
 from app.schemas.collaboration import Availability, Favorite, Focus, PAYLOAD_MODELS
 
 
-CREATORS = {"invitation": {"B"}, "brand_demand": {"Brand"}, "rights": {"B", "Brand"},
-            "supplement": {"G"}, "official_result": {"G"}, "impact": {"G"},
+CREATORS = {"invitation": {"Organizer"}, "brand_demand": {"Brand"}, "rights": {"Organizer", "Brand"},
+            "supplement": {"Government"}, "official_result": {"Government"}, "impact": {"Government"},
             "investment": {"Investor"}, "profile_change": {"Artist"}, "incident": {"root"},
-            "task": {"B", "root"}}
-TARGETS = {"invitation": {"Brand", "Investor", "Artist"}, "brand_demand": {"B"},
-           "rights": {"B", "Brand"}, "supplement": {"B"}, "official_result": {"B", "root"},
-           "impact": {"B", "root"}, "investment": {"B"}, "profile_change": {"root"},
-           "incident": {"B", "root"}, "task": {"B", "Brand", "G", "Investor", "Artist", "root"}}
+            "task": {"Organizer", "root"}}
+TARGETS = {"invitation": {"Brand", "Investor", "Artist"}, "brand_demand": {"Organizer"},
+           "rights": {"Organizer", "Brand"}, "supplement": {"Organizer"}, "official_result": {"Organizer", "root"},
+           "impact": {"Organizer", "root"}, "investment": {"Organizer"}, "profile_change": {"root"},
+           "incident": {"Organizer", "root"}, "task": {"Organizer", "Brand", "Government", "Investor", "Artist", "root"}}
 
 
 def fail(code, message):
@@ -53,13 +53,15 @@ def project_access(db, ctx, project_id, user=None, duty="collaborate"):
     project = db.query(Project).filter(Project.id == project_id, Project.tenant_id == ctx.tenant.id).first()
     if not project:
         fail(404, "项目不存在")
-    if user.group_code == "B" and project.created_by == user.id:
+    if duty not in GRANT_DUTIES.get(user.group_code, ()):
+        fail(403, "当前角色不具备此项目职责")
+    if user.group_code == "Organizer" and project.created_by == user.id:
         return project
     grant = db.query(ProjectGrant).filter_by(
         tenant_id=ctx.tenant.id, project_id=project_id, user_id=user.id, status="active",
         group_code=user.group_code,
     ).first()
-    if not grant or duty not in grant.duties:
+    if not grant or duty not in (grant.duties or []):
         fail(403, "请管理员配置有效的项目职责授权")
     if user.group_code == "Artist" and (not user.artist_id or project.artist_id != user.artist_id):
         fail(403, "项目与本人艺人身份不匹配")
@@ -124,6 +126,14 @@ def validate_payload(db, ctx, kind, payload, project_id, owner=None):
     return parsed
 
 
+GRANT_DUTIES = {
+    "Organizer": ("collaborate", "finance", "manage"),
+    "root": ("collaborate", "finance", "manage"),
+    "Investor": ("collaborate", "finance"),
+    "Government": ("collaborate",), "Brand": ("collaborate",), "Artist": ("collaborate",),
+}
+
+
 def grant_project(db, ctx, body):
     if ctx.user.group_code != "root":
         fail(403, "仅管理员可配置项目授权")
@@ -131,12 +141,10 @@ def grant_project(db, ctx, body):
     if not project:
         fail(404, "项目不存在")
     target = member(db, ctx, body.user_id)
-    if target.group_code == "C":
+    if target.group_code == "Audience":
         fail(422, "观众不参与内部项目授权")
-    if "manage" in body.duties and target.group_code not in {"B", "root"}:
-        fail(422, "项目管理职责限主办方或管理员")
-    if "finance" in body.duties and target.group_code not in {"Investor", "B", "root"}:
-        fail(422, "财务职责限资方、主办方或管理员")
+    if not body.duties or set(body.duties).difference(GRANT_DUTIES.get(target.group_code, ())):
+        fail(422, "请选择该账号角色允许的项目职责")
     row = db.query(ProjectGrant).filter_by(project_id=body.project_id, user_id=body.user_id).first()
     if row and row.revision != body.revision:
         fail(409, "授权已存在或已变化，请刷新后修改")
@@ -172,7 +180,7 @@ def create_item(db, ctx, body):
     target = member(db, ctx, body.recipient_id)
     if target.id == ctx.user.id or target.group_code not in TARGETS[body.kind]:
         fail(422, "请指定适合的其他处理人")
-    if body.kind == "rights" and {target.group_code, ctx.user.group_code} != {"B", "Brand"}:
+    if body.kind == "rights" and {target.group_code, ctx.user.group_code} != {"Organizer", "Brand"}:
         fail(422, "权益须由品牌方和主办方共同确认")
     if body.kind != "profile_change":
         if not body.project_id:
@@ -180,8 +188,6 @@ def create_item(db, ctx, body):
         duty = "finance" if body.kind == "investment" else "collaborate"
         project_access(db, ctx, body.project_id, duty=duty)
         project_access(db, ctx, body.project_id, target, duty=duty)
-    elif not ctx.user.artist_id:
-        fail(422, "请先绑定艺人身份")
     elif body.project_id or body.version_id:
         fail(422, "艺人资料修改不绑定项目")
     if body.version_id:
@@ -194,7 +200,7 @@ def create_item(db, ctx, body):
     payload = validate_payload(db, ctx, body.kind, body.payload, body.project_id)
     if body.kind == "profile_change":
         payload = {"changes": payload, "artist_id": ctx.user.artist_id,
-                   "base": jsonable(serialize(db.get(Artist, ctx.user.artist_id)))}
+                   "base": jsonable(serialize(db.get(Artist, ctx.user.artist_id))) if ctx.user.artist_id else None}
     row = CollaborationItem(tenant_id=ctx.tenant.id, project_id=body.project_id,
                             version_id=body.version_id, owner_id=ctx.user.id,
                             recipient_id=body.recipient_id, title=body.title, kind=body.kind,
@@ -293,8 +299,10 @@ def act_item(db, ctx, item_id, body):
             row.owner_id, row.recipient_id = row.recipient_id, row.owner_id
         row.payload, row.status = fresh, "draft"
     elif action == "share":
+        if row.kind == "profile_change" and payload["artist_id"] is None and not (payload["changes"].get("name") or "").strip():
+            fail(422, "首次建档请填写艺人名称")
         if row.kind == "rights":
-            payload["delivery_user_id"] = owner.id if owner.group_code == "B" else target.id
+            payload["delivery_user_id"] = owner.id if owner.group_code == "Organizer" else target.id
             payload["brand_user_id"] = owner.id if owner.group_code == "Brand" else target.id
             payload["confirmations"] = []
         if row.kind in {"task", "incident"} and not row.task_id:
@@ -332,13 +340,23 @@ def act_item(db, ctx, item_id, body):
         if action == "approve" and row.kind == "rights" and not payload.get("evidence_ids"):
             fail(422, "权益验收须补齐当前项目的实际交付证明材料")
         if action == "approve" and row.kind == "profile_change":
-            artist = db.query(Artist).filter_by(id=payload["artist_id"]).with_for_update().one()
-            if owner.artist_id != artist.id:
+            owner = db.query(User).filter_by(id=owner.id).populate_existing().with_for_update().one()
+            if ctx.user.group_code != "root" or owner.group_code != "Artist":
+                fail(403, "账号角色已变化，无法核验此资料")
+            if owner.artist_id != payload["artist_id"]:
                 fail(409, "艺人绑定已变化")
-            if jsonable(serialize(artist)) != payload["base"]:
-                fail(409, "原资料已变化，请重新提交申请")
+            if owner.artist_id is None:
+                artist = Artist(fan_count=null(), heat_score=null(), risk_level=null())
+                db.add(artist)
+            else:
+                artist = db.query(Artist).filter_by(id=owner.artist_id).with_for_update().one()
+                if jsonable(serialize(artist)) != payload["base"]:
+                    fail(409, "原资料已变化，请重新提交申请")
             for key, value in payload["changes"].items():
                 setattr(artist, key, value)
+            if owner.artist_id is None:
+                db.flush()
+                owner.artist_id = artist.id
         if action == "approve" and row.kind == "incident":
             model = ExternalDataJob if payload["source_type"] == "job" else DataQualityIssue
             source = db.get(model, payload["source_id"])
@@ -377,8 +395,8 @@ def act_item(db, ctx, item_id, body):
 def personal(db, ctx, body):
     if body.type == "availability" and (ctx.user.group_code != "Artist" or not ctx.user.artist_id):
         fail(403, "仅已绑定艺人可维护本人档期")
-    if body.type == "favorite" and ctx.user.group_code != "C":
-        fail(403, "关注收藏仅供观众使用")
+    if body.type == "favorite" and ctx.user.group_code not in {"Audience", "Brand"}:
+        fail(403, "当前角色不能收藏该对象")
     try:
         payload = {} if body.remove else {
             "focus": Focus, "favorite": Favorite, "availability": Availability,
@@ -390,6 +408,17 @@ def personal(db, ctx, body):
         key = "default"
     if body.type == "favorite" and not body.remove:
         target = payload["target_type"]
+        if (target == "project") != (ctx.user.group_code == "Brand"):
+            fail(403, "当前角色不能收藏该对象")
+        if target == "project":
+            try:
+                project_id = int(payload["target_id"])
+            except ValueError:
+                fail(422, "合作候选编号无效")
+            from app.services.brand_discovery import can_discover
+            if not can_discover(db, ctx, project_id):
+                project_access(db, ctx, project_id)
+            payload["target_id"] = str(project_id)
         if target in {"artist", "show"}:
             try:
                 model = Artist if target == "artist" else Show
@@ -419,7 +448,7 @@ def personal(db, ctx, body):
 
 
 def reservation(db, ctx, body):
-    if ctx.user.group_code != "C":
+    if ctx.user.group_code != "Audience":
         fail(403, "仅观众可修改本人预约")
     row = db.query(Order).filter_by(id=body.order_id, tenant_id=ctx.tenant.id,
                                     user_id=ctx.user.id).with_for_update().first()
@@ -476,7 +505,7 @@ def overview(db, ctx):
     for project in db.query(Project).filter_by(tenant_id=ctx.tenant.id).all():
         if ctx.user.group_code == "root":
             projects.append({"id": project.id, "name": project.name, "city": project.city,
-                             "current_version_id": project.current_version_id})
+                             "artist_id": project.artist_id, "current_version_id": project.current_version_id})
             continue
         try:
             project_access(db, ctx, project.id)
@@ -487,7 +516,7 @@ def overview(db, ctx):
         levels = {risk.level for risk in db.query(Risk).filter_by(project_id=project.id).all()
                   if risk.status not in {"resolved", "closed"}}
         data["risk_level"] = next((level for level in ("high", "medium", "low") if level in levels), None)
-        if ctx.user.group_code in {"Investor", "B"}:
+        if ctx.user.group_code in {"Investor", "Organizer"}:
             try:
                 project_access(db, ctx, project.id, duty="finance")
                 data["versions"] = [serialize(v) for v in db.query(ProjectVersion).filter_by(project_id=project.id).all()]
@@ -519,7 +548,8 @@ def overview(db, ctx):
                 TenantMember.tenant_id == ctx.tenant.id, User.group_code == "root"))
     result = {
         "projects": projects, "items": items, "grants": [serialize(g) for g in grants],
-        "members": [{"id": u.id, "name": u.name, "group_code": u.group_code, "artist_id": u.artist_id}
+        "members": [{"id": u.id, "name": u.name, "group_code": u.group_code, "artist_id": u.artist_id,
+                     **({"account": u.account} if ctx.user.group_code == "root" else {})}
                     for u in db.query(User).filter(User.id.in_(visible_users), User.status == "active").all()],
         "focus": next((r.payload for r in records if r.type == "focus"), {}),
         "personal": [serialize(r) for r in records],
@@ -529,7 +559,7 @@ def overview(db, ctx):
         "role": ctx.user.group_code,
         "managed_shows": [],
     }
-    if ctx.user.group_code in {"B", "root"}:
+    if ctx.user.group_code in {"Organizer", "root"}:
         for binding in db.query(ShowProjectBinding).filter_by(tenant_id=ctx.tenant.id):
             try:
                 project_access(db, ctx, binding.project_id, duty="manage")
@@ -539,15 +569,20 @@ def overview(db, ctx):
             if show:
                 result["managed_shows"].append({"id": show.id, "title": show.title,
                                                "project_id": binding.project_id})
-    if ctx.user.group_code == "C":
+    if ctx.user.group_code == "Audience":
         result["shows"] = [{"id": s.id, "title": s.title, "city": s.city, "date": s.date} for s in db.query(Show)]
         result["artists"] = [{"id": a.id, "name": a.name} for a in db.query(Artist)]
     if ctx.user.group_code == "root":
+        result["grant_duties"] = GRANT_DUTIES
         result["audit"] = [serialize(h) for h in db.query(CollaborationHistory).filter(
             CollaborationHistory.tenant_id == ctx.tenant.id,
             CollaborationHistory.subject_type.in_(["grant", "binding", "show_binding"]),
         ).order_by(CollaborationHistory.id.desc()).limit(100)]
-        result["shows"] = [{"id": s.id, "title": s.title} for s in db.query(Show)]
+        bindings = {b.show_id: b for b in db.query(ShowProjectBinding)}
+        result["shows"] = [{"id": s.id, "title": s.title, "city": s.city, "artist_id": s.artist_id,
+                            "bound_project_id": bindings[s.id].project_id if s.id in bindings else None}
+                           for s in db.query(Show)
+                           if s.id not in bindings or bindings[s.id].tenant_id == ctx.tenant.id]
         result["artists"] = [{"id": a.id, "name": a.name} for a in db.query(Artist)]
         result["incidents"] = (
             [{"source_type": "job", "source_id": j.id, "project_id": j.project_id}

@@ -227,14 +227,22 @@ def calculate_incremental(data, *, verified=False, actual_profit=None):
             "counterfactual_notice": "避坑为反事实估计，不计入已实现收益或分成"}
 
 
-def calculate_sponsorship(data):
+def calculate_sponsorship(data, *, verified=False):
+    cash, in_kind = data.get("cash_investment"), data.get("in_kind_investment")
+    split = cash is not None or in_kind is not None
+    has_valuation_source = bool((data.get("valuation_source") or "").strip())
+    investment = (cash + in_kind if cash is not None and in_kind is not None and has_valuation_source else None) if split else data.get("investment")
     exposure = (data["onsite_exposures"] * data["onsite_cpm"] / 1000 + data["media_exposures"] * data["media_cpm"] / 1000
                 if all(data.get(k) is not None for k in ("onsite_exposures", "onsite_cpm", "media_exposures", "media_cpm")) else None)
+    if split and not has_valuation_source:
+        exposure = None
     total = exposure + data["rights_value"] if exposure is not None and data.get("rights_value") is not None else None
     return {"exposure_value": exposure, "total_value": total,
-            "roi": (total - data["investment"]) / data["investment"] if total is not None and data.get("investment") else None,
-            "sales_roi": (data["actual_sales_profit"] - data["investment"]) / data["investment"]
-            if data.get("actual_sales_profit") is not None and data.get("investment") else None,
+            "roi": (total - investment) / investment if total is not None and investment else None,
+            "sales_roi": (data["actual_sales_profit"] - investment) / investment
+            if verified and data.get("evidence_ids") and data.get("actual_sales_profit") is not None
+            and investment and investment > 0 and (data.get("sales_source") or "").strip()
+            and (data.get("attribution_period") or "").strip() else None,
             "valuation_notice": "曝光等价价值与实际销售收益分别核验，不能混同"}
 
 
@@ -281,7 +289,7 @@ def calculate_record(kind, data, *, verified=False, actual_profit=None):
     if kind == "incremental":
         return calculate_incremental(data, verified=verified, actual_profit=actual_profit)
     if kind == "sponsorship":
-        return calculate_sponsorship(data)
+        return calculate_sponsorship(data, verified=verified)
     if kind == "investment":
         return calculate_investment(data)
     if kind == "asset":

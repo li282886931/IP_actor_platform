@@ -1,24 +1,35 @@
-import { useEffect, useState } from 'react'
-import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
+import { lazy, Suspense, useEffect, useState } from 'react'
+import { Link, Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 
 import Sidebar from './components/Sidebar'
+import AdminNavigation from './components/AdminNavigation'
 import Avatar from './components/Avatar'
+import DataAssistant from './components/DataAssistant'
 import { BRAND_MARK_URL, BrandMark, PlusIcon } from './components/icons'
 import { getAuthCaptcha, webLogin } from './api'
 import { expireSession, readStoredSession, LOGIN_PATH, SESSION_EXPIRED_EVENT, SESSION_EXPIRED_MESSAGE } from './authSession'
-import Artist from './pages/Artist'
 import Generate from './pages/Generate'
-import Home from './pages/Home'
 import ProjectDetail from './pages/ProjectDetail'
 import ShowDetail from './pages/ShowDetail'
 import UserManagement from './pages/UserManagement'
-import InvestorWorkspace from './pages/InvestorWorkspace'
-import ArtistWorkspace from './pages/ArtistWorkspace'
+import ArtistBoard from './pen/ArtistBoard'
+import ArtistEntry from './pen/ArtistEntry'
+import RecruitmentBoard from './pen/RecruitmentBoard'
+import {entryCode as artistEntryPattern} from '../../ip_actor_uniapp_x/services/artistEntry'
+import AudienceBoard from './pen/AudienceBoard'
+import {audienceRoute} from '../../ip_actor_uniapp_x/services/audience'
+import BrandBoard,{brandRoute} from './pen/BrandBoard'
+import {titles as artistBoardTitles} from '../../ip_actor_uniapp_x/services/artistBoards'
 import BusinessWorkspace from './pages/BusinessWorkspace'
+import InvestorWorkspace from './pages/InvestorWorkspace'
+import InvestorBoard, { InvestorSteps } from './pen/InvestorBoard'
+import { ProjectSteps } from './pen/ProjectOperations'
+import investorBoards from './pen/investorBoards.json'
 import BrandWorkspace from './pages/BrandWorkspace'
-import GovernmentWorkspace from './pages/GovernmentWorkspace'
+import BrandAudience from './pages/BrandAudience'
+import GovernmentBoard,{governmentRoute} from './pen/GovernmentBoard'
 import AudienceWorkspace from './pages/AudienceWorkspace'
-import CollaborationWorkspace from './pages/CollaborationWorkspace'
+import CollaborationWorkspace, { ProjectGrantWorkspace } from './pages/CollaborationWorkspace'
 import PersonalPreferences from './pages/PersonalPreferences'
 import DecisionPlatform from './pages/DecisionPlatform'
 import DataConnectorRegistry from './pages/DataConnectorRegistry'
@@ -26,16 +37,15 @@ import SurveyManagement from './pages/SurveyManagement'
 import PublicSurvey from './pages/PublicSurvey'
 import PenWorkspace, { PenRouteFrame } from './pen/PenWorkspace'
 import penManifest from './pen/manifest.json'
-import { roleMeta, routeTitles, roleFromUser, canAccessRoute } from './roleConfig'
+import { roleMeta, routeTitles, roleFromUser, canAccessRoute, adminDestination } from './roleConfig'
 
-const homeByRole = { B: BusinessWorkspace, Brand: BrandWorkspace, G: GovernmentWorkspace, C: AudienceWorkspace, Investor: InvestorWorkspace, Artist: ArtistWorkspace }
+const Artist = lazy(() => import('./pages/Artist'))
 
-const FOCUS_PROJECT_CREATE_EVENT = 'starhub:focus-project-create'
 
 const CAPTCHA_LOAD_ERROR = '验证码加载失败，请点击右侧区域重试。'
 
 function normalizeRole(value) {
-  return roleMeta[value] ? value : 'C'
+  return roleMeta[value] ? value : 'Audience'
 }
 
 function clearReadableCookies() {
@@ -153,6 +163,12 @@ function LoginView({
         </form>
         {loginError && <div className="inline-message error">{loginError}</div>}
       </section>
+      <footer className="login-footer" role="contentinfo">
+        <span>北京汐音科技有限责任公司</span>
+        <a href="https://beian.miit.gov.cn/" target="_blank" rel="noopener noreferrer">
+          京ICP备2026080880号
+        </a>
+      </footer>
     </main>
   )
 }
@@ -161,7 +177,7 @@ export default function App() {
   const location = useLocation()
   const isPublicSurvey = /^\/q\/[^/]+\/?$/.test(location.pathname)
   const navigate = useNavigate()
-  const [role, setRole] = useState(() => normalizeRole(localStorage.getItem('starhub-role') || 'C'))
+  const [role, setRole] = useState(() => normalizeRole(localStorage.getItem('starhub-role') || 'Audience'))
   const [isLoggedIn, setIsLoggedIn] = useState(() => readStoredSession().authenticated)
   const [currentUser, setCurrentUser] = useState(() => readStoredSession().user)
   const [currentTenant, setCurrentTenant] = useState(() => readStoredSession().tenant)
@@ -191,17 +207,36 @@ export default function App() {
   const [captchaFailed, setCaptchaFailed] = useState(false)
   const [loginStatus, setLoginStatus] = useState('idle')
   const [loginError, setLoginError] = useState('')
-  const activeRole = roleFromUser(currentUser) || 'C'
+  const activeRole = roleFromUser(currentUser) || 'Audience'
   const canManageUsers = currentUser?.can_manage_users || currentUser?.group_code === 'root' || currentUser?.account === 'root'
   const landingPath = activeRole === 'Admin' ? '/users' : '/'
   const effectivePath = canAccessRoute(activeRole, location.pathname) ? location.pathname : landingPath
-  const HomePage = homeByRole[activeRole]
+  const investorPages={'/':'I01','/collaboration':'I03','/investment/projects':'I02','/investment/safeguards':'I09','/investment/returns':'I07'}
+  const investorCode=activeRole==='Investor' && (investorPages[location.pathname] || (location.pathname.startsWith('/workbench/') && investorBoards[location.pathname.split('/')[2]] && location.pathname.split('/')[2]))
+  const dedicatedInvestor=investorCode && !(location.pathname==='/collaboration' && new URLSearchParams(location.search).get('view')==='items')
+  const usesPenAssistant = dedicatedInvestor || (effectivePath === '/' && activeRole !== 'Admin') ||
+    effectivePath === '/operations/projects' || /^\/workbench\/[^/]+\/?$/.test(effectivePath)
+  const artistPath = location.pathname.replace(/\/+$/, '') || '/'
+  const artistWorkbenchCode = /^\/workbench\/([^/]+)$/.exec(artistPath)?.[1]
+  const artistEntryCode = activeRole==='Artist' && artistEntryPattern.test(artistWorkbenchCode || '') && canAccessRoute(activeRole, artistPath) ? artistWorkbenchCode : null
+  const artistCode = activeRole === 'Artist' && (
+    ({'/':'A01','/performer/opportunities':'A02','/performer/profile':'A08','/performer/community':'A06'})[artistPath]
+    || (artistWorkbenchCode && Object.hasOwn(artistBoardTitles, artistWorkbenchCode) && canAccessRoute(activeRole, artistPath) && artistWorkbenchCode))
+  const legacyArtistPath = activeRole === 'Artist' ? ({
+    '/collaboration': new URLSearchParams(location.search).get('kind') === 'profile_change' ? '/performer/profile?edit=1' : '/workbench/A07',
+    '/preferences': '/performer/opportunities',
+    '/generate': '/performer/community',
+  })[artistPath] : null
   const workspaceKey = `${currentUser?.id}:${currentTenant?.id}:${activeRole}`
+  const brandCode=activeRole==='Brand' && brandRoute(location.pathname)
+  const audienceCode=activeRole==='Audience' && audienceRoute(location.pathname)
+  const governmentCode=activeRole==='Government' && governmentRoute(location.pathname)
   const guard = element => canAccessRoute(activeRole, location.pathname) ? <PenRouteFrame role={activeRole} path={location.pathname}>{element}</PenRouteFrame> : <Navigate replace to={landingPath} />
 
   useEffect(() => {
-    if (!isPublicSurvey && !isLoggedIn && location.pathname !== LOGIN_PATH) {
-      navigate(LOGIN_PATH, { replace: true })
+    if (!isPublicSurvey && !isLoggedIn && ![LOGIN_PATH,'/admin/login'].includes(location.pathname)) {
+      const mobileAdmin=adminDestination(location.pathname) && window.matchMedia?.('(max-width:768px)').matches
+      navigate(mobileAdmin?'/admin/login':LOGIN_PATH, { replace: true })
     }
   }, [isLoggedIn, isPublicSurvey, location.pathname, navigate])
 
@@ -291,7 +326,7 @@ export default function App() {
       if (data.user) {
         localStorage.setItem('starhub-user', JSON.stringify(data.user))
         setCurrentUser(data.user)
-        setRole(roleFromUser(data.user) || 'C')
+        setRole(roleFromUser(data.user) || 'Audience')
       }
       if (data.current_tenant) {
         localStorage.setItem('starhub-tenant', JSON.stringify(data.current_tenant))
@@ -358,6 +393,8 @@ export default function App() {
     )
   }
 
+  const rootSection=activeRole==='Admin' && adminDestination(location.pathname)
+  const rootAlias=activeRole==='Admin' && /^\/workbench\/AD0[123]\/?$/.test(location.pathname) && rootSection
   const currentTitle = effectivePath.startsWith('/show/')
     ? '演出详情'
     : effectivePath.startsWith('/projects/')
@@ -371,22 +408,18 @@ export default function App() {
       <div className="app-workspace">
         <header className="topbar">
           <div className="topbar-heading">
-            <span className="eyebrow">{roleMeta[activeRole].label}</span>
+            <span className="eyebrow">{roleMeta[activeRole].label}{rootSection && ` / ${rootSection.label}`}</span>
             <h1>{currentTitle}</h1>
             <p>{roleMeta[activeRole].desc}</p>
           </div>
 
           <div className="topbar-actions">
-            {activeRole === 'B' && (
+            {activeRole === 'Organizer' && (
               <button
                 className="button button-primary topbar-create"
                 type="button"
                 onClick={() => {
-                  if (effectivePath !== '/operations/projects') {
-                    navigate('/operations/projects', { state: { focusProjectCreate: true } })
-                  } else {
-                    window.dispatchEvent(new CustomEvent(FOCUS_PROJECT_CREATE_EVENT))
-                  }
+                  navigate('/workbench/B02')
                 }}
               >
                 <PlusIcon size={16} />
@@ -423,45 +456,55 @@ export default function App() {
         </header>
 
         <main className="workspace-content">
-          <Routes key={workspaceKey}>
+          {rootSection && !rootAlias && <AdminNavigation section={rootSection} />}
+          {rootAlias ? <Navigate replace to={rootAlias.to+location.search}/> : audienceCode ? <AudienceBoard key={workspaceKey+location.pathname} scope={workspaceKey} code={audienceCode}/> : governmentCode ? <GovernmentBoard key={workspaceKey+governmentCode} code={governmentCode} currentUser={currentUser} tenant={currentTenant}/> : brandCode ? <BrandBoard key={workspaceKey+brandCode} currentUser={currentUser} tenant={currentTenant} code={brandCode}/> : artistEntryCode ? <ArtistEntry key={workspaceKey} code={artistEntryCode} scope={workspaceKey}/> : artistCode ? <ArtistBoard key={workspaceKey+artistCode} currentUser={currentUser} code={artistCode}/> : dedicatedInvestor ? <InvestorBoard key={workspaceKey} currentUser={currentUser} initialCode={investorCode}/> : <Routes key={workspaceKey}>
             <Route path="/" element={activeRole === 'Admin' ? <Navigate replace to="/users" /> : <PenWorkspace role={activeRole} currentUser={currentUser} />} />
+            <Route path="/workbench/B41" element={guard(<RecruitmentBoard scope={workspaceKey} />)} />
+            <Route path="/admin/recruitment" element={guard(<RecruitmentBoard scope={workspaceKey} admin />)} />
             <Route path="/workbench/:code" element={guard(<PenWorkspace role={activeRole} currentUser={currentUser} />)} />
-            <Route path="/collaboration" element={guard(<CollaborationWorkspace role={activeRole} currentUser={currentUser} />)} />
-            <Route path="/preferences" element={guard(<PersonalPreferences role={activeRole} />)} />
-            <Route path="/operations/decision" element={guard(<DecisionPlatform role={activeRole} mode="decision" />)} />
+            <Route path="/collaboration" element={legacyArtistPath ? <Navigate replace to={legacyArtistPath}/> : guard(<CollaborationWorkspace role={activeRole} currentUser={currentUser} />)} />
+            <Route path="/preferences" element={legacyArtistPath ? <Navigate replace to={legacyArtistPath}/> : guard(<PersonalPreferences role={activeRole} userId={currentUser?.id} />)} />
+            <Route path="/operations/decision" element={guard(<div className="page-stack"><ProjectSteps /><DecisionPlatform role={activeRole} mode="decision" /></div>)} />
             <Route path="/operations/review" element={guard(<DecisionPlatform role={activeRole} mode="review" />)} />
-            <Route path="/partnership/valuation" element={guard(<DecisionPlatform role={activeRole} mode="valuation" />)} />
+            <Route path="/partnership/valuation" element={guard(<BrandWorkspace mode="valuation" />)} />
             <Route path="/investment/returns" element={guard(<DecisionPlatform role={activeRole} mode="returns" />)} />
             <Route path="/city/assets" element={guard(<DecisionPlatform role={activeRole} mode="assets" />)} />
             <Route path="/performer/community" element={guard(<DecisionPlatform role={activeRole} mode="community" />)} />
             <Route path="/audience/plan" element={guard(<DecisionPlatform role={activeRole} mode="plan" />)} />
             <Route path="/calendar" element={guard(<DecisionPlatform role={activeRole} mode="calendar" />)} />
             <Route path="/admin/data" element={guard(<DataConnectorRegistry />)} />
-            <Route path="/operations/projects" element={guard(<Home role="B" currentUser={currentUser} />)} />
+            <Route path="/admin/project-grants" element={guard(<><Link className="button button-secondary" to="/admin/recruitment">核验公开招募</Link><ProjectGrantWorkspace tenantName={currentTenant?.name} /></>)} />
+            <Route path="/operations/projects" element={guard(<PenWorkspace role={activeRole} currentUser={currentUser} initialCode="B01" />)} />
             <Route path="/operations/surveys" element={guard(<SurveyManagement />)} />
             <Route path="/operations/surveys/:id" element={guard(<SurveyManagement />)} />
             <Route path="/operations/tasks" element={guard(<BusinessWorkspace mode="tasks" />)} />
             <Route path="/partnership/opportunities" element={guard(<BrandWorkspace mode="opportunities" />)} />
-            <Route path="/partnership/evidence" element={guard(<BrandWorkspace mode="evidence" />)} />
-            <Route path="/city/projects" element={guard(<GovernmentWorkspace mode="projects" />)} />
-            <Route path="/city/review" element={guard(<GovernmentWorkspace mode="review" />)} />
-            <Route path="/city/impact" element={guard(<GovernmentWorkspace mode="impact" />)} />
+            <Route path="/partnership/audience" element={guard(<BrandAudience />)} />
+            <Route path="/partnership/evidence" element={guard(<BrandWorkspace mode="evidence" currentUser={currentUser} />)} />
             <Route path="/audience/discover" element={guard(<AudienceWorkspace mode="discover" />)} />
             <Route path="/audience/demand" element={guard(<AudienceWorkspace mode="demand" />)} />
             <Route path="/audience/reservations" element={guard(<AudienceWorkspace mode="reservations" />)} />
             <Route path="/investment/projects" element={activeRole === 'Investor' ? <InvestorWorkspace mode="projects" key={`${currentUser?.id}:${currentTenant?.id}`} /> : <Navigate replace to="/" />} />
             <Route path="/investment/safeguards" element={activeRole === 'Investor' ? <InvestorWorkspace mode="safeguards" key={`${currentUser?.id}:${currentTenant?.id}`} /> : <Navigate replace to="/" />} />
-            <Route path="/performer/profile" element={activeRole === 'Artist' ? <ArtistWorkspace mode="profile" key={`${currentUser?.id}:${currentTenant?.id}`} /> : <Navigate replace to="/" />} />
-            <Route path="/performer/opportunities" element={activeRole === 'Artist' ? <ArtistWorkspace mode="opportunities" key={`${currentUser?.id}:${currentTenant?.id}`} /> : <Navigate replace to="/" />} />
-            <Route path="/artist" element={guard(<Artist role={activeRole} />)} />
-            <Route path="/generate" element={guard(<Generate role={activeRole} currentUser={currentUser} tenantId={currentTenant?.id} />)} />
+            <Route path="/performer/profile" element={<Navigate replace to="/" />} />
+            <Route path="/performer/opportunities" element={<Navigate replace to="/" />} />
+            <Route path="/artist" element={activeRole==='Brand'?<Navigate replace to="/partnership/audience"/>:guard(<>
+              {activeRole==='Investor' && <InvestorSteps code="/artist" />}
+              {activeRole==='Organizer' && <ProjectSteps />}
+              <Suspense fallback={<div className="state-panel" role="status">正在加载艺人查询…</div>}>
+                <Artist role={activeRole} />
+              </Suspense>
+            </>)} />
+            <Route path="/generate" element={legacyArtistPath ? <Navigate replace to={legacyArtistPath}/> : guard(<Generate role={activeRole} currentUser={currentUser} tenantId={currentTenant?.id} />)} />
             <Route path="/users" element={canManageUsers ? <UserManagement currentUser={currentUser} creationOnly /> : <Navigate replace to="/" />} />
             <Route path="/show/:id" element={guard(<ShowDetail role={activeRole} />)} />
             <Route path="/projects/:id" element={guard(<ProjectDetail />)} />
             <Route path="*" element={<Navigate replace to={landingPath} />} />
-          </Routes>
+          </Routes>}
         </main>
       </div>
+      {!audienceCode && !governmentCode && !artistCode && (brandCode || !usesPenAssistant) && <DataAssistant key={`${workspaceKey}:${effectivePath}`}
+        role={activeRole} user={currentUser} tenant={currentTenant} path={effectivePath} />}
     </div>
   )
 }

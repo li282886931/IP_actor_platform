@@ -1,3 +1,5 @@
+import { upgradeStoredUser } from '../../ip_actor_uniapp_x/services/domain.js'
+
 export const SESSION_EXPIRED_EVENT = 'starhub:session-expired'
 export const SESSION_EXPIRED_MESSAGE = '登录已失效，请重新登录。'
 export const LOGIN_PATH = '/login'
@@ -5,7 +7,7 @@ export const LOGIN_PATH = '/login'
 export function readStoredSession() {
   try {
     const token = localStorage.getItem('starhub-token')?.trim()
-    const user = JSON.parse(localStorage.getItem('starhub-user') || 'null')
+    const user = upgradeStoredUser(JSON.parse(localStorage.getItem('starhub-user') || 'null'))
     const tenant = JSON.parse(localStorage.getItem('starhub-tenant') || 'null')
     const authenticated = localStorage.getItem('starhub-login') === 'true' && Boolean(token && user && typeof user === 'object')
     return { authenticated, user: authenticated ? user : null, tenant: authenticated ? tenant : null }

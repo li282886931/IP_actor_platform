@@ -6,13 +6,15 @@ import OperatingRecords from '../components/OperatingRecords'
 import DecisionScenarios from '../components/DecisionScenarios'
 import ScoreBreakdown from '../components/ScoreBreakdown'
 import ProductSupplement from '../components/ProductSupplement'
+import CalendarProjectData from '../components/CalendarProjectData'
+import ProjectCalendar from '../components/ProjectCalendar'
 import { loadErrorMessage } from '../utils/loadErrorMessage'
 import { apiErrorMessage } from '../httpClient'
 import { budgetFields, Fields, parseFields, percent, stageLabels, statusLabels, Values, vetoLabels } from './decisionFields'
 import './decisionPlatform.css'
 
 const headings = { decision: '决策风控', review: '经营复盘与增量价值', valuation: '品牌权益与效果', returns: '回报与止损', assets: '城市资产与文旅成效', community: '艺人动态与成长', plan: '年度观演计划', calendar: '全年日历与风险监测' }
-function useDecision() {
+export function useDecision() {
   const [data, setData] = useState(null), [error, setError] = useState(''), [busy, setBusy] = useState(false)
   const mounted = useRef(false), sequence = useRef(0), lock = useRef(false), request = useRef(null)
   async function reload() {
@@ -73,16 +75,21 @@ function SocialStream({ data, mutate, busy }) {
     </article>)}
   </section>
 }
-export default function DecisionPlatform({ role, mode = 'decision' }) {
+export default function DecisionPlatform({ role, mode = 'decision', recordKind, titleOverride, onProjectChange }) {
   const controller = useDecision(), { data, error, busy, reload, mutate, setError } = controller
-  const [params] = useSearchParams()
-  const [selected, setSelected] = useState(params.get('project') || ''), [values, setValues] = useState({})
+  const [params, setParams] = useSearchParams()
+  const requestedProject = params.get('project') || ''
+  const [selectedValue, setSelected] = useState(requestedProject), [values, setValues] = useState({})
+  const selected = selectedValue || (data?.projects.length ? String(data.projects[0].id) : '')
+  useEffect(() => { if (requestedProject) setSelected(requestedProject) }, [requestedProject])
   const [ruleId, setRuleId] = useState(''), [config, setConfig] = useState(null), [scores, setScores] = useState({})
   const [evidence, setEvidence] = useState(''), [note, setNote] = useState(''), [stopPlan, setStopPlan] = useState('')
   const [actuals, setActuals] = useState({}), [verified, setVerified] = useState(false)
   const [city, setCity] = useState({})
-  useEffect(() => { if (data) { if (!config) setConfig(structuredClone(data.rules?.[0]?.config || data.default_config)); if (!selected && data.projects.length) setSelected(String(data.projects[0].id)); if (!ruleId && data.rules?.length) setRuleId(String(data.rules[0].id)) } }, [data, config, selected, ruleId])
+  useEffect(() => { if (data) { if (!config) setConfig(structuredClone(data.rules?.[0]?.config || data.default_config)); if (!ruleId && data.rules?.length) setRuleId(String(data.rules[0].id)) } }, [data, config, ruleId])
   const project = data?.projects.find(p => p.id === Number(selected)), report = project?.reports?.[0]
+  const currentProjectId = project?.id
+  useEffect(() => { onProjectChange?.(currentProjectId) }, [currentProjectId, onProjectChange])
   const activeRule = data?.rules?.find(r => r.id === Number(ruleId))
   const autoAvailable = Boolean(activeRule?.config.dimensions?.length && activeRule.config.dimensions.every(d => d.method && d.method !== 'manual'))
   const scoreMode = values.scoring_mode || (autoAvailable ? 'auto' : 'manual')
@@ -97,18 +104,30 @@ export default function DecisionPlatform({ role, mode = 'decision' }) {
     setEvidence(''); setNote(''); setStopPlan('')
   }, [project?.id, report?.id, project?.actuals?.actual_revenue, project?.actuals?.actual_cost])
   const nextStage = project ? Object.keys(stageLabels)[Object.keys(stageLabels).indexOf(project.stage) + 1] : null
+  const requestedStage = params.get('stage_view')
+  const viewedStage = Object.hasOwn(stageLabels, requestedStage) ? requestedStage : project?.stage
   async function act(fn) { try { await fn() } catch (e) { setError(e.message) } }
   if (!data) return <div className="state-panel" role="status">{error ? <><p>{error}</p><button className="button button-secondary" onClick={reload}>重试</button></> : '正在加载决策工作台…'}</div>
   const idList = () => parseFields([{ key: 'evidence_ids', type: 'ids' }], { evidence_ids: evidence }).evidence_ids || []
   return <div className="page-stack decision-platform">
-    <div className="page-lead"><div><h2>{headings[mode]}</h2><p>规则可追溯，参数有来源，经营结果由人工核验。</p></div>{role === 'B' && <Link to="/operations/projects" className="button button-secondary">项目运营</Link>}
-      {role === 'C' && <Link to="/collaboration" className="button button-secondary">关注艺人与收藏演出</Link>}</div>
+    <div className="page-lead"><div><h2>{titleOverride || headings[mode]}</h2><p>规则可追溯，参数有来源，经营结果由人工核验。</p></div>{role === 'Organizer' && <Link to="/operations/projects" className="button button-secondary">项目运营</Link>}
+      {role === 'Audience' && <Link to="/collaboration" className="button button-secondary">关注艺人与收藏演出</Link>}</div>
     {error && <div className="inline-message error" role="alert">{error} <button className="button button-secondary" onClick={reload}>刷新</button></div>}
-    {!['community', 'plan'].includes(mode) && <div className="decision-toolbar"><label>当前授权项目<select aria-label="当前授权项目" value={selected} onChange={e => { setSelected(e.target.value); setValues({}); setScores({}); setActuals({}); setVerified(false) }}>{data.projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
+    {!['community', 'plan'].includes(mode) && (role !== 'Brand' || data.projects.length > 0) && <div className="decision-toolbar"><label>当前授权项目<select aria-label="当前授权项目" value={selected} onChange={e => { setSelected(e.target.value); setValues({}); setScores({}); setActuals({}); setVerified(false) }}>{data.projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
       {!data.projects.length && <span>暂无已授权项目</span>}{project && <span>{project.city} · {project.schedule || '日期待确认'}</span>}</div>}
     {mode === 'decision' && <>
       {project && <ProductSupplement key={project.id} projectId={project.id} role={role} />}
-      {project && <section className="panel"><ol className="decision-stages">{Object.entries(stageLabels).map(([key, text]) => <li key={key} aria-current={key === project.stage ? 'step' : undefined}>{text}</li>)}</ol><Report report={report} /></section>}
+      {project && <section className="panel">
+        <nav aria-label="查看项目阶段"><ol className="decision-stages">{Object.entries(stageLabels).map(([key, text]) =>
+          <li key={key}><button type="button" aria-current={key === viewedStage ? 'step' : undefined} onClick={() => setParams(prev => {
+            const next = new URLSearchParams(prev)
+            next.set('project', String(project.id))
+            next.set('stage_view', key)
+            return next
+          })}>{text}</button></li>)}</ol></nav>
+        <p className="role-muted">查看阶段：{stageLabels[viewedStage] || '待确认'} · 项目实际阶段：{stageLabels[project.stage] || '待确认'}</p>
+        <Report report={report} />
+      </section>}
       <section className="panel"><h3>生成决策报告</h3><form onSubmit={e => { e.preventDefault(); act(() => mutate(`report/${selected}`, { rule_version_id: Number(ruleId), inputs: { ...parseFields(budgetFields, values),
         scoring_mode: scoreMode, scores: scoreMode === 'auto' ? {} : Object.fromEntries(Object.entries(scores).filter(([, v]) => v !== '').map(([k, v]) => [k, Number(v)])) } })) }}>
         <div className="decision-form-grid"><label>使用规则版本<select required aria-label="使用规则版本" value={ruleId} onChange={e => { setRuleId(e.target.value); setScores({}); setValues(old => ({ ...old, scoring_mode: '' })) }}><option value="">先保存规则版本</option>{(data.rules || []).map(r => <option key={r.id} value={r.id}>v{r.version_no} · {r.name} · {statusLabels[r.status]}</option>)}</select></label>
@@ -142,7 +161,7 @@ export default function DecisionPlatform({ role, mode = 'decision' }) {
     </>}
     {mode === 'community' && <label>成长凭证关联项目<select aria-label="成长凭证关联项目" value={selected} onChange={e => setSelected(e.target.value)}>
       <option value="">选择已授权项目</option>{data.projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>}
-    {['review', 'valuation', 'returns', 'assets', 'community', 'plan'].includes(mode) && <OperatingRecords role={role} data={data} selectedProject={selected} mutate={mutate} busy={busy} onError={setError} />}
+    {['review', 'valuation', 'returns', 'assets', 'community', 'plan'].includes(mode) && <OperatingRecords key={role === 'Brand' ? `${recordKind}-${project?.id}` : recordKind} role={role} onlyKind={recordKind} data={data} selectedProject={role === 'Brand' ? project?.id : selected} mutate={mutate} busy={busy} onError={setError} />}
     {mode === 'returns' && <section className="panel"><h3>项目风险与回本口径</h3><Report report={report} /><p>现金流日期由真实约定输入。IRR不唯一时不展示单一收益率；监管凭证用于核验。</p></section>}
     {mode === 'assets' && <section className="panel"><h3>城市市场资料</h3><form onSubmit={e => { e.preventDefault(); act(() => mutate('cities', { ...parseFields([
       { key: 'name', type: 'text' }, { key: 'population', type: 'number' }, { key: 'annual_shows', type: 'number' }, { key: 'market_revenue', type: 'number' }, { key: 'genres', type: 'list' }, { key: 'source', type: 'text' },
@@ -162,9 +181,17 @@ export default function DecisionPlatform({ role, mode = 'decision' }) {
       {data.checkins?.map(c => <p key={c.id}>{c.title} · {c.payload.attended_at} · {c.payload.content}</p>)}</section>}
     {mode === 'plan' && <section className="panel"><h3>真实演出目录</h3>{data.shows.map(s => <div className="workspace-compact-row" key={s.id}><div><strong>#{s.id} · {s.title}</strong><small>{s.city} · {s.date || '日期待确认'}</small></div><Link to={`/show/${s.id}`} className="button button-secondary">官方购票路径</Link></div>)}</section>}
     {mode === 'calendar' && <>
-      <section className="panel"><h3>项目日历与批文倒排</h3><div className="decision-calendar">{data.calendar.map(c => <article key={c.project_id}><time>{c.date}</time><strong>{c.title}</strong><span>{stageLabels[c.stage]}</span><small>报批截止 {c.application_due} · 批文最晚 {c.permit_due}</small></article>)}</div>{!data.calendar.length && <p className="role-muted">没有已确认日期的授权项目。</p>}</section>
-      <section className="panel"><h3>风险监测与来源状态</h3>{Object.values(data.source_status || {}).map(text => <p key={text}>{text}</p>)}
-        {data.projects.flatMap(p => (p.risks || []).map(r => <div className="workspace-compact-row" key={r.id}><div><strong>{p.name} · {r.title}</strong><small>{r.mitigation || '预案待补齐'}</small></div><span>{statusLabels[r.status] || '待处理'}</span></div>))}</section>
+      {project ? <ProjectCalendar key={project.id} projectId={project.id} schedule={data.calendar.find(entry => entry.project_id === project.id)} />
+        : <section className="panel"><h3>项目日历与批文倒排</h3><p className="role-muted">请先选择已授权项目。</p></section>}
+      <section className="panel"><h3>风险监测与来源状态</h3>
+        {project ? <>
+          <p className="role-muted">当前项目：{project.name}</p>
+          <CalendarProjectData key={project.id} projectId={project.id} />
+          <h4>已登记风险</h4>
+          {!project.risks?.length ? <p className="role-muted">暂无记录</p> : project.risks.map(r =>
+            <div className="workspace-compact-row" key={r.id}><div><strong>{r.title}</strong><small>{r.mitigation || '预案待补齐'}</small></div><span>{statusLabels[r.status] || '待处理'}</span></div>)}
+        </> : <p className="role-muted">请先选择已授权项目。</p>}
+      </section>
     </>}
   </div>
 }

@@ -2,6 +2,7 @@ import pytest
 
 from app.integrations import connector_runtime
 from app.models import ConnectorDefinition, DataAsset, DataRecord, DataSource, Evidence
+from test_main import organizer_project_headers
 from test_main import app_module, make_test_client
 
 
@@ -9,7 +10,7 @@ from test_main import app_module, make_test_client
 def execution_api(monkeypatch):
     client, sessions = make_test_client(monkeypatch)
     project = client.post(
-        "/projects",
+        "/projects", headers=organizer_project_headers(),
         json={"name": "真实连接器执行项目", "city": "杭州", "artist_name": "测试艺人"},
     ).json()["data"]
     monkeypatch.setenv(

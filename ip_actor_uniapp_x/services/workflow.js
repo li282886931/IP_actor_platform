@@ -2,16 +2,22 @@ import { validateIntent, financePayload, reportFilePath, draftKey } from './doma
 import { request, session, authHeaders, saveDraft, setProject, currentProject, API_BASE } from './request.js'
 import { runtime } from './platform.js'
 export function makeWorkflow(platform=runtime) {
-  let busy=false, intentAttempt=null
+  let busy=false
   async function run(operation) {if(busy)return null;busy=true;try{return await operation()}finally{busy=false}}
   return {
     createIntent(fields) {return run(async()=>{
       const payload=validateIntent(fields);saveDraft(fields,platform)
-      const s=session(platform), signature=JSON.stringify([s.user?.id,s.tenant?.id,payload]), attemptKey=draftKey(s.user,s.tenant,'submitted-intent')
-      intentAttempt=platform.getStorageSync(attemptKey) || intentAttempt
+      const s=session(platform), pid=currentProject(platform), signature=JSON.stringify([s.user?.id,s.tenant?.id,payload])
+      const attemptKey=draftKey(s.user,s.tenant,pid>0?'submitted-intent-'+pid:'submitted-intent')
+      const intentAttempt=platform.getStorageSync(attemptKey)
       if (intentAttempt?.signature===signature && intentAttempt.id) {setProject(intentAttempt.id,platform);return intentAttempt.result}
-      const result=await request('/projects','POST',payload,platform)
-      setProject(result.id,platform);intentAttempt={signature,id:result.id,result};platform.setStorageSync(attemptKey,intentAttempt);return result
+      const saved=await request(pid>0?'/projects/'+pid+'/versions':'/projects','POST',payload,platform)
+      const result=pid>0?{...payload,id:pid,current_version_id:saved.id}:saved
+      setProject(result.id,platform);saveDraft(fields,platform)
+      const attempt={signature,id:result.id,result}
+      platform.setStorageSync(attemptKey,attempt)
+      platform.setStorageSync(draftKey(s.user,s.tenant,'submitted-intent-'+result.id),attempt)
+      return result
     })},
     calculate(fields) {return run(()=>request('/finance/calculate','POST',financePayload(fields,currentProject(platform)),platform))},
     analyze() {return run(()=>request('/projects/'+currentProject(platform)+'/report-suites/analyze','POST',{use_ai:true,purpose:'当前意向第一份判断'},platform))},

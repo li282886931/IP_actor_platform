@@ -47,7 +47,7 @@ export default function ArtistWorkspace({ mode = 'overview' }) {
     </section>
     {mode === 'overview' && <PersonalInbox personal={workspace.data?.personal} role="Artist" data={workspace.data} />}
     {!artist ? <section className="panel state-panel"><strong>尚未关联艺人资料</strong>
-      <span>请联系管理员，在用户管理中为当前账号选择对应艺人。</span></section> : <>
+      <span>可以先填写艺名、标签和个人介绍，发送后由管理员核验建档。</span><Link to="/collaboration">填写我的艺人资料</Link></section> : <>
       {mode !== 'opportunities' && <ArtistProfile artist={artist} />}
       {mode !== 'profile' && <section className="panel"><div className="panel-heading"><h3>关联演出项目</h3><span className="section-count">{projects.length} 个</span></div>
         {!projects.length ? <div className="state-panel">暂无与您关联的演出项目</div> : <div className="role-opportunity-list">{projects.map(project =>

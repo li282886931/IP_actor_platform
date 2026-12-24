@@ -148,14 +148,14 @@ def build_single_project_candidates(evidence, extracted_text: str):
             'name': _line_title(line, '资料人工核验'),
             'status': 'pending',
             'required_evidence': evidence.name,
-            'owner_group': 'B',
+            'owner_group': 'Organizer',
         }
         for line in gate_lines[:5]
     ] or [{
         'name': '资料人工核验',
         'status': 'pending',
         'required_evidence': evidence.name,
-        'owner_group': 'B',
+        'owner_group': 'Organizer',
     }]
 
     return {

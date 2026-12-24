@@ -1,7 +1,6 @@
 from app.core.responses import json_ok
-from app.core.dependencies import project_write_context
+from app.core.dependencies import project_context, project_write_context
 from app.database import get_db
-from app.models import Project
 from app.models import ProjectVersion
 from app.schemas import FinanceBreakevenIn
 from app.schemas import FinanceCalculateIn
@@ -9,9 +8,9 @@ from app.schemas import ShowCalculationIn
 from app.services import calculate_breakeven_result
 from app.services import calculate_finance_result
 from app.services import calculate_show_result
-from app.services import get_default_tenant_id
 from app.services import next_project_version_no
 from app.services import project_input_snapshot
+from app.services.collaboration import project_access
 from fastapi import APIRouter
 from fastapi import Depends
 from fastapi import HTTPException
@@ -22,12 +21,15 @@ from pydantic import ValidationError
 router = APIRouter()
 
 
+def managed_finance_project(db, ctx, project_id):
+    project_access(db, ctx, project_id, duty="manage")
+    return project_access(db, ctx, project_id, duty="finance")
+
+
 @router.post('/finance/calculate')
 def finance_calculate(payload: FinanceCalculateIn, db: Session = Depends(get_db), ctx=Depends(project_write_context)):
-    tenant, user = ctx.tenant, ctx.user
-    project = db.query(Project).filter(Project.id == payload.project_id, Project.tenant_id == tenant.id).first()
-    if not project:
-        raise HTTPException(status_code=404, detail='Project not found')
+    user = ctx.user
+    project = managed_finance_project(db, ctx, payload.project_id)
 
     for field, value in payload.model_dump(exclude={'project_id'}).items():
         if value is not None:
@@ -60,21 +62,18 @@ def finance_calculate(payload: FinanceCalculateIn, db: Session = Depends(get_db)
     return json_ok(result)
 
 @router.post('/finance/breakeven')
-def finance_breakeven(payload: FinanceBreakevenIn, db: Session = Depends(get_db)):
-    tenant_id = get_default_tenant_id(db)
-    project = db.query(Project).filter(Project.id == payload.project_id, Project.tenant_id == tenant_id).first()
-    if not project:
-        raise HTTPException(status_code=404, detail='Project not found')
+def finance_breakeven(payload: FinanceBreakevenIn, db: Session = Depends(get_db), ctx=Depends(project_context)):
+    if ctx.user.group_code not in {"Organizer", "Investor"}:
+        raise HTTPException(403, "当前角色没有项目财务权限")
+    project = project_access(db, ctx, payload.project_id, duty="finance")
     result = calculate_breakeven_result(project, payload)
     result["project_id"] = project.id
     return json_ok(result)
 
 @router.post('/finance/show-calculation')
 def finance_show_calculation(payload: ShowCalculationIn, db: Session = Depends(get_db), ctx=Depends(project_write_context)):
-    tenant, user = ctx.tenant, ctx.user
-    project = db.query(Project).filter(Project.id == payload.project_id, Project.tenant_id == tenant.id).first()
-    if not project:
-        raise HTTPException(status_code=404, detail='Project not found')
+    user = ctx.user
+    project = managed_finance_project(db, ctx, payload.project_id)
 
     resolved = payload.model_dump()
     for field, value in resolved.items():

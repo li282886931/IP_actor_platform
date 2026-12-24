@@ -3,6 +3,7 @@ from .audience_demand import AudienceDemand
 from .surveys import Survey, SurveyVersion, SurveyParticipant, SurveySubmission, SurveyAnswer, SurveyAudit
 from .decision_platform import CityProfile, DecisionReport, DecisionRuleVersion, OperatingRecord
 from .collaboration import (
+    BrandDiscovery, BrandInterest,
     CollaborationHistory, CollaborationItem, CollaborationReceipt, PersonalRecord,
     ProjectGrant, ShowProjectBinding,
 )
@@ -60,6 +61,7 @@ from .projects import (
 )
 
 __all__ = [
+    "BrandDiscovery", "BrandInterest",
     "CityProfile", "DecisionReport", "DecisionRuleVersion", "OperatingRecord",
     "CollaborationHistory", "CollaborationItem", "CollaborationReceipt", "PersonalRecord",
     "ProjectGrant", "ShowProjectBinding",

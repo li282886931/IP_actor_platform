@@ -8,9 +8,9 @@ class ArtistOut(BaseModel):
     id: int
     name: str
     tags: Optional[str]
-    heat_score: int
+    heat_score: Optional[int]
     fan_count: Optional[str]
-    risk_level: int
+    risk_level: Optional[int]
     profile: dict = Field(default_factory=dict)
 
     model_config = ConfigDict(from_attributes=True)

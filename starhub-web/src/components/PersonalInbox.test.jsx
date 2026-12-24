@@ -15,7 +15,7 @@ const personal = { tasks: [
 ] }
 
 it('shows actionable tasks, current step, owner and details without exposing finished tasks by default', async () => {
-  mount({ personal, role: 'B' })
+  mount({ personal, role: 'Organizer' })
   expect(screen.getByText('确认场地')).toBeInTheDocument()
   expect(screen.getByText(/春季演出.*2026-12-01/)).toBeInTheDocument()
   expect(screen.getByText(/负责人：张三/)).toBeInTheDocument()
@@ -36,13 +36,13 @@ it('shows actionable tasks, current step, owner and details without exposing fin
 it('does not imply a completed workflow when no personal tasks exist', () => {
   mount({ role: 'Artist', data: {} })
   expect(screen.getByText('暂无分配给您的待办')).toBeInTheDocument()
-  expect(screen.getByText('尚未关联艺人资料 · 下一步：联系管理员绑定资料')).toBeInTheDocument()
+  expect(screen.getByText('尚未关联艺人资料 · 下一步：填写我的艺人资料')).toBeInTheDocument()
   expect(screen.queryByText('流程已完成')).not.toBeInTheDocument()
 })
 
 it('shows actual gate statuses and owners separately from role workflow guidance', () => {
-  mount({ role: 'G', data: { projects: [{ id: 4, name: '核验演出', status: 'pending_confirmation',
-    gates: [{ id: 8, name: '场地安全', status: 'pending', owner_group: 'B', required_evidence: '消防材料' },
+  mount({ role: 'Government', data: { projects: [{ id: 4, name: '核验演出', status: 'pending_confirmation',
+    gates: [{ id: 8, name: '场地安全', status: 'pending', owner_group: 'Organizer', required_evidence: '消防材料' },
       { id: 9, name: '资金确认', status: 'passed', owner_group: 'Investor' }],
     risks: [{ status: 'open' }], evidence: { pending: 2 },
   }] } })
@@ -57,7 +57,7 @@ it('shows actual gate statuses and owners separately from role workflow guidance
 })
 
 it('keeps unsupported audience stages explicit and links to available reservation pages', () => {
-  mount({ role: 'C', data: { reservations: [{ id: 1, show: { title: '我的音乐节' } }] } })
+  mount({ role: 'Audience', data: { reservations: [{ id: 1, show: { title: '我的音乐节' } }] } })
   expect(screen.getByText(/我的音乐节.*已登记/)).toBeInTheDocument()
   expect(screen.getByText(/购票、支付与核销.*待接入/)).toBeInTheDocument()
   expect(screen.getByRole('link', { name: '我的预约' })).toHaveAttribute('href', '/audience/reservations')
@@ -70,7 +70,7 @@ it('keeps long lists compact and allows opening all tasks', async () => {
   expect(screen.getByText('个人事项7')).toBeInTheDocument()
 })
 
-it.each(['Admin', 'B', 'Brand', 'G', 'C', 'Investor', 'Artist'])('shows only accessible workflow entrances for %s', role => {
+it.each(['Admin', 'Organizer', 'Brand', 'Government', 'Audience', 'Investor', 'Artist'])('shows only accessible workflow entrances for %s', role => {
   mount({ role })
   const flow = screen.getByRole('heading', { name: '工作流程' }).closest('section')
   expect(within(flow).getByRole('list')).toBeInTheDocument()

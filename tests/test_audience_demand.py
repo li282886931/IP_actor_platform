@@ -135,7 +135,7 @@ def test_sorting_recent_count_limit_and_inactive_users(demand):
             db.flush()
             db.add(AudienceDemand(tenant_id=tenant_id, user_id=own.user_id, artist_id=artist.id,
                                   city="成都", month=next_month(), status="active"))
-        user = User(name="第二位观众", account="demand-extra", group_code="C", status="active")
+        user = User(name="第二位观众", account="demand-extra", group_code="Audience", status="active")
         db.add(user)
         db.flush()
         db.add(TenantMember(tenant_id=tenant_id, user_id=user.id, role="member"))

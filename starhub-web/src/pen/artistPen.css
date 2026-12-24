@@ -1,0 +1,17 @@
+.workspace-content:has(.ap-board){padding:28px 24px 24px 28px}
+.app-shell:has(.ap-board) .topbar{height:57px;min-height:57px;padding-block:4px}
+.app-shell:has(.ap-board) .app-workspace{background:radial-gradient(ellipse at 81% 26%,#c7d6f588,transparent 46%),linear-gradient(145deg,#eaf1fc,#f0edf7 62%,#e9f3f3)}
+.ap-board{min-width:0;color:#1d1d1f}.ap-canvas{position:relative;font-family:"Noto Sans SC",-apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif}
+.ap-canvas :is(button,div){margin:0}.ap-canvas>button{padding:0;text-align:left;border:none;box-shadow:none;cursor:pointer;color:inherit;font-family:inherit;background:transparent}
+.ap-canvas .ap-text{white-space:pre-line;overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}
+.ap-canvas>a{text-decoration:none}.ap-canvas>h2{margin:0}
+@media(min-width:900px){body:has(.ap-board) .pen-assistant{width:33.31vw}}
+.ap-assistant-empty{padding:0 22px;display:grid;gap:14px;color:#242936}.ap-assistant-empty section,.ap-assistant-empty>h3,.ap-assistant-empty fieldset{border:1px solid white;background:#ffffffb8;border-radius:14px;padding:16px}.ap-assistant-empty section{min-height:108px}.ap-status{background:#e6f0ff;color:#005bb6;padding:7px 12px;border-radius:8px}.ap-assistant-empty fieldset{margin-top:16px}
+.ap-canvas .ap-frame{border:1px solid #ffffffdb;box-shadow:0 5px 20px #1d1d1f0b;backdrop-filter:blur(22px)}
+.ap-steps .iv-steps{height:100%;min-height:0;margin:0}
+.ap-detail{border:1px solid white;border-radius:20px;background:#f2f5fa;width:min(720px,94vw);max-height:88vh;overflow:auto;padding:22px}.ap-detail::backdrop{background:#18263e55}.ap-detail>button{float:right;position:sticky;top:0;z-index:2}
+.ap-toast{position:fixed;bottom:22px;right:44px;background:white;padding:10px 20px;border-radius:12px;z-index:3}
+.ap-related-actions{display:flex;flex-wrap:wrap;gap:8px;padding-block:12px}
+.ap-artist-setup{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;margin-bottom:16px}
+.ap-artist-setup h3,.ap-artist-setup p{margin:0}.ap-artist-setup p{margin-top:4px}
+@media(max-width:780px){.workspace-content:has(.ap-board){overflow-x:auto}.ap-canvas{min-width:730px}}

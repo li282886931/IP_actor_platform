@@ -1,25 +1,42 @@
 <template>
  <view class="qa-screen" :style="{bottom:keyboardHeight+'px',paddingTop:statusBarHeight+'px'}">
-  <view class="qa-header"><button class="qa-back" aria-label="返回工作区" @tap="emit('close')">返回</button><view class="qa-heading"><text class="qa-title">对话问答</text><text class="qa-subtitle">Harness 数据助手</text></view><view class="qa-header-space" /></view>
+  <view class="qa-header"><view class="qa-heading"><text class="qa-title">数据助手</text><text class="qa-subtitle">通用问答或已授权项目问答</text></view><button class="qa-back" aria-label="关闭数据助手并返回工作区" @tap="emit('close')">关闭 ×</button></view>
   <scroll-view class="qa-scroll" :scroll-y="true" :scroll-into-view="scrollTarget" :scroll-with-animation="true">
    <view class="qa-transcript">
-    <view v-if="!messages.length" class="qa-intro"><text class="qa-intro-title">从当前项目的问题开始</text><text class="qa-note">{{ projectId ? '使用已授权项目资料回答，公开信息与分析结论仍需核验。' : '请先在项目页选择项目，再开始问答。' }}</text><button v-if="!projectId" class="pen-secondary" @tap="emit('close')">返回选择项目</button></view>
+    <button v-if="!intake && s.user && !s.user.can_manage_users && s.user.group_code !== 'root'" class="qa-media qa-project" :disabled="busy || recording || picking" @tap="chooseProject">{{ projectId ? '切换项目' : '选择授权项目' }}</button>
+    <view v-if="showProjects"><text v-if="projectStatus">{{ projectStatus }}</text><button v-for="project in projects" :key="project.id" class="pen-secondary" @tap="selectProject(project.id)">{{ project.name }}</button></view>
+    <view v-if="!messages.length" class="qa-intro"><text class="qa-intro-title">{{intake?'语音填写项目':projectId?'从当前项目的问题开始':'通用问答'}}</text><text class="qa-note">{{ intake?'可以一起说出项目名、演出类型、艺人、城市、场馆、具体日期、预计人数、票档和费用。票档请说清单价和张数；识别后可逐项核对再填入。':projectId ? '使用已授权项目资料回答，公开信息与分析结论仍需核验。' : '直接提问，或提交自己的附件、语音；不读取项目资料。' }}</text></view>
     <view v-for="(message,index) in messages" :id="'qa-message-'+index" :key="index" :class="message.role === 'user' ? 'qa-message qa-message-user' : 'qa-message qa-message-assistant'"><text class="qa-speaker">{{ message.role === 'user' ? '你' : '数据助手' }}</text><text class="qa-content">{{ message.content }}</text></view>
-    <view v-if="busy" id="qa-pending" class="qa-pending"><text>正在读取资料并分析…</text></view>
+    <view v-if="busy" id="qa-pending" class="qa-pending"><text>正在读取资料并分析…</text><view v-for="(step,index) in progress" :key="index"><text>{{ step }}</text></view><button class="qa-media qa-stop" @tap="stopWaiting">停止等待</button></view>
     <view v-if="attachmentResult" class="qa-note"><text>附件由 MCP 提取：{{ attachmentResult.name }}{{ attachmentResult.truncated ? '（仅提取部分内容）' : '' }}</text></view>
     <view v-if="transcript" class="qa-note"><text>{{ voiceMode === 'multimodal' ? '多模态语音分析' : '语音转写' }}：{{ transcript }}</text></view>
     <view v-for="(row,index) in readings" :key="index" class="qa-note"><text>{{ row.name }} · {{ row.status === 'needs_review' ? '已读取，待核验' : '读取失败' }}</text></view>
     <view v-if="candidates.length && editable" class="qa-note"><text class="qa-intro-title">核对后回填</text>
-      <button v-for="item in candidates" :key="item.field" class="pen-secondary" @tap="toggle(item.field)">{{ selected.includes(item.field) ? '✓ ' : '' }}{{ fields[item.field] }}：{{ item.value }} · {{ item.evidence }}</button>
-      <view class="qa-tools"><button class="pen-secondary qa-apply-intent" :disabled="!canIntent" @tap="apply('intent')">回填意向</button><button class="pen-secondary qa-apply-finance" :disabled="!canFinance" @tap="apply('finance')">回填测算</button></view>
+      <button v-for="item in candidates" :key="item.field" class="pen-secondary" @tap="toggle(item.field)">{{ selected.includes(item.field) ? '✓ ' : '' }}{{ fields[item.field] }}：{{ candidateValue(item) }} · {{ item.evidence }}</button>
+      <view class="qa-tools"><button class="pen-secondary qa-apply-intent" :disabled="!canIntent" @tap="apply('intent')">{{intake?'填入项目表单':'回填意向'}}</button><button v-if="!intake" class="pen-secondary qa-apply-finance" :disabled="!canFinance" @tap="apply('finance')">回填测算</button></view>
     </view>
     <view id="qa-details" />
    </view>
   </scroll-view>
   <view class="qa-composer">
+   <view class="qa-tools"><text class="qa-composer-label">文字／附件／语音</text><button class="qa-media qa-audio-file" :disabled="busy || picking || recording" @tap="pickFile(true)">选择语音文件</button></view>
    <view v-if="error" class="qa-error" role="alert"><text>{{ error }}</text><button class="qa-retry" :disabled="busy" @tap="ask">重试</button></view>
-   <view class="qa-tools"><button class="qa-media qa-attach" :disabled="busy || !projectId || picking || recording" @tap="pickFile">{{ attachment ? attachment.name : '添加附件' }}</button><button class="qa-media qa-voice" :disabled="busy || !projectId || picking" @tap="pickVoice">{{ recording ? '结束录音' : audio ? audio.name : voiceLabel }}</button><button v-if="attachment || audio" class="qa-media" :disabled="busy || recording" @tap="clearMedia">清除</button></view>
-   <view class="qa-input-row"><textarea class="qa-input" :value="question" :disabled="busy" :maxlength="2000" :adjust-position="false" :show-confirm-bar="false" placeholder="输入要核验的问题" aria-label="输入问题" @input="editQuestion($event.detail.value)" @keyboardheightchange="keyboardHeight = Math.max(0,$event.detail.height || 0)" /><button class="qa-send" :disabled="busy || recording || picking || !projectId || !(question.trim() || attachment || audio)" @tap="ask">{{ busy ? '分析中' : '发送' }}</button></view>
+   <view v-if="attachment || audio" class="qa-selected-media">
+    <view class="qa-selected-names" role="status"><text v-if="attachment" class="qa-selected-name">{{ attachment.name }}</text><text v-if="audio" class="qa-selected-name">{{ audio.name }}</text></view>
+    <button v-if="attachment" class="qa-media qa-clear-media" :disabled="busy || recording" @tap="attachment=null">移除附件</button>
+    <button v-if="audio" class="qa-media qa-clear-audio" :disabled="busy || recording" @tap="audio=null">移除语音</button>
+   </view>
+   <view class="qa-input-row">
+    <button class="qa-icon-button qa-attach" aria-label="选择文件附件" :disabled="busy || picking || recording" @tap="pickFile(false)"><image class="qa-action-icon" src="/static/icons/paperclip.svg" mode="aspectFit" /></button>
+    <textarea class="qa-input" :value="question" :disabled="busy" :maxlength="2000" :adjust-position="false" :show-confirm-bar="false" placeholder="输入要核验的问题" aria-label="输入问题" @input="editQuestion($event.detail.value)" @keyboardheightchange="keyboardHeight = Math.max(0,$event.detail.height || 0)" />
+    <button class="qa-icon-button qa-voice" :class="recording ? 'qa-voice-recording' : ''" :aria-label="recording ? '结束录音' : voiceLabel" :disabled="busy || picking" @tap="pickVoice"><image v-if="recording" class="qa-action-icon" src="/static/icons/stop-recording.svg" mode="aspectFit" /><image v-else class="qa-action-icon" src="/static/icons/microphone.svg" mode="aspectFit" /></button>
+    <button class="qa-icon-button qa-send" :aria-label="busy ? '分析中' : '发送'" :disabled="busy || recording || picking || !(question.trim() || attachment || audio)" @tap="ask"><image class="qa-action-icon" src="/static/icons/send-plane.svg" mode="aspectFit" /></button>
+   </view>
+   <view v-if="recording" class="qa-recording-status" role="status">
+    <view class="qa-recording-wave" aria-hidden="true"><view v-for="bar in [1,2,3,4,5]" :key="bar" class="qa-recording-bar" :style="{ animationDelay: (bar - 1) * 0.12 + 's' }" /></view>
+    <text class="qa-voice-caption">正在录音… 点击红色按钮结束</text>
+    <button class="qa-media" @tap="stopVoice(true)">取消录音</button>
+   </view>
    <text class="qa-disclosure">回答用于辅助判断，请核验关键数据与来源。</text>
   </view>
  </view>
@@ -30,66 +47,93 @@ import { request, session } from '../services/request.js'
 import { cleanText, draftKey } from '../services/domain.js'
 import { runtime } from '../services/platform.js'
 import { chooseAttachment, recordVoice, stopVoice } from '../services/chatMedia.js'
-import { fields, candidatePatch, hasField } from '../services/harness.js'
-const props=defineProps({projectId:{type:Number,default:0}})
-const emit=defineEmits(['close','apply'])
-const s=session(),key=draftKey(s.user,s.tenant,'chat-'+props.projectId),saved=runtime.getStorageSync(key) || {}
+import { fields, candidatePatch, candidateValue, hasField } from '../services/harness.js'
+import { assistantRequest } from '../services/assistantRequest.js'
+const props=defineProps({projectId:{type:Number,default:0},intake:{type:Boolean,default:false}})
+const emit=defineEmits(['close','apply','project'])
+const s=session(),key=draftKey(s.user,s.tenant,props.intake?'voice-intake':'chat-'+props.projectId),saved=runtime.getStorageSync(key) || {}
 const question=ref(typeof saved.question==='string'?saved.question:''),busy=ref(false),error=ref(''),keyboardHeight=ref(0),statusBarHeight=ref(0)
 const attachment=ref<any>(null),audio=ref<any>(null),attachmentResult=ref<any>(null), transcript=ref(''),voiceMode=ref(''),readings=ref<any[]>([]),candidates=ref<any[]>([]),selected=ref<string[]>([])
-const recording=ref(false),picking=ref(false),voiceLabel=ref('录音'),editable=s.user?.group_code==='B'
+const recording=ref(false),picking=ref(false),voiceLabel=ref('录音'),editable=s.user?.group_code==='Organizer'
 // #ifdef H5
-voiceLabel.value='选择语音'
+voiceLabel.value=typeof navigator!=='undefined' && navigator.mediaDevices?.getUserMedia && typeof MediaRecorder!=='undefined'?'录音':'选择语音'
 // #endif
-const canIntent=computed(()=>Object.keys(candidatePatch(candidates.value,'intent',selected.value)).length>0)
+const canIntent=computed(()=>Object.keys(candidatePatch(candidates.value,props.intake?'intake':'intent',selected.value)).length>0)
 const canFinance=computed(()=>Object.keys(candidatePatch(candidates.value,'finance',selected.value)).length>0)
 const messages=ref<any[]>(Array.isArray(saved.messages)?saved.messages.filter(m=>['user','assistant'].includes(m.role) && typeof m.content==='string').map(m=>({role:m.role,content:cleanText(m.content)})).slice(-40):[])
 const scrollTarget=computed(()=>busy.value?'qa-pending':(transcript.value||attachmentResult.value||candidates.value.length||readings.value.length)?'qa-details':messages.value.length?'qa-message-'+(messages.value.length-1):'')
 let alive=true
+const progress=ref<string[]>([])
+let activeRequest:any=null
+function stopWaiting(){activeRequest?.abort()}
 function remember(){runtime.setStorageSync(key,{question:question.value,messages:messages.value.slice(-40)})}
 function editQuestion(value){question.value=value;remember()}
 function clearMedia(){attachment.value=null;audio.value=null}
 function toggle(field){selected.value=selected.value.includes(field)?selected.value.filter(key=>key!==field):[...selected.value,field]}
-function apply(target){const patch=candidatePatch(candidates.value,target,selected.value);if(editable && Object.keys(patch).length)emit('apply',target,patch)}
-async function pickFile(){if(picking.value||busy.value)return;picking.value=true;error.value='';try{const media=await chooseAttachment();if(alive && media)attachment.value=media}catch(e:unknown){if(alive)error.value=e instanceof Error?e.message:'附件读取失败'}finally{if(alive)picking.value=false}}
+function apply(target){const patch=candidatePatch(candidates.value,props.intake && target==='intent'?'intake':target,selected.value);if(editable && Object.keys(patch).length)emit('apply',target,patch)}
+const showProjects=ref(false),projects=ref<any[]>([]),projectStatus=ref('')
+async function chooseProject(){
+ if(projectStatus.value==='加载中…')return
+ showProjects.value=true;projectStatus.value='加载中…';projects.value=[]
+ try{const data=await request('/decision/workspace');if(alive){projects.value=data.projects || [];projectStatus.value=projects.value.length?'':'暂无记录'}}
+ catch(e:unknown){if(alive)projectStatus.value=e instanceof Error?e.message:'加载失败，请重试'}
+}
+function selectProject(id){const project=projects.value.find(p=>p.id===id);if(!busy.value && !recording.value && !picking.value && project){showProjects.value=false;emit('project',project)}}
+async function pickFile(isAudio=false){if(picking.value||busy.value)return;picking.value=true;error.value='';try{const media=await chooseAttachment(isAudio);if(alive && media){if(isAudio)audio.value=media;else attachment.value=media}}catch(e:unknown){if(alive)error.value=e instanceof Error?e.message:'附件读取失败'}finally{if(alive)picking.value=false}}
 async function pickVoice(){
  if(recording.value){stopVoice();return}
  if(picking.value||busy.value)return
  const native=voiceLabel.value==='录音'
  recording.value=native;picking.value=!native;error.value=''
- try{const media=await recordVoice();if(alive && media)audio.value=media}catch(e:unknown){if(alive)error.value=e instanceof Error?e.message:'语音读取失败'}finally{if(alive){recording.value=false;picking.value=false}}
+ let sendVoice=false
+ try{const media=await recordVoice();if(alive && media){audio.value=media;sendVoice=native}}catch(e:unknown){if(alive)error.value=e instanceof Error?e.message:'语音读取失败'}finally{if(alive){recording.value=false;picking.value=false}}
+ if(alive && sendVoice && props.intake)await ask()
 }
 async function ask(){
  if(busy.value || recording.value || picking.value)return
- if(!props.projectId || !(question.value.trim() || attachment.value || audio.value)){error.value='请先选择项目并填写问题。';return}
+ if(!(question.value.trim() || attachment.value || audio.value)){error.value='请输入问题或选择附件。';return}
  const pid=props.projectId,content=question.value.trim(),previous=messages.value
  busy.value=true;error.value='';messages.value=[...previous,{role:'user',content:content || [attachment.value?.name,audio.value?.name].filter(Boolean).join(' · ')}];candidates.value=[];selected.value=[];transcript.value='';attachmentResult.value=null;readings.value=[]
  try{
-  const result=await request('/agent/harness','POST',{project_id:pid,message:content,attachment:attachment.value,audio:audio.value})
+  progress.value=[]
+  let native:any=null
+  // #ifdef MP-WEIXIN
+  if(typeof wx!=='undefined')native=wx
+  // #endif
+  activeRequest=assistantRequest({project_id:pid||null,...(props.intake?{purpose:'project_intake'}:{}),message:content,attachment:attachment.value,audio:audio.value},step=>{if(alive)progress.value=[...progress.value,step]},runtime,native)
+  const result=await activeRequest.promise
   if(!alive || pid!==props.projectId)return
   const answer=cleanText(result.answer || result.message || '').trim()
   if(!answer)throw new Error('未收到回答，请重试。')
   transcript.value=cleanText(result.transcript);voiceMode.value=result.voice_mode || '';attachmentResult.value=result.attachment || null;readings.value=result.readings || []
   if(result.answer_mode==='unavailable')throw new Error(result.warning || '模型未能完成分析，请重试。')
-  candidates.value=(result.suggestions || []).filter(item=>item && hasField(fields,item.field))
+  candidates.value=(result.suggestions || []).filter(item=>item && hasField(fields,item.field));if(props.intake)selected.value=candidates.value.map(x=>x.field)
   messages.value=[...messages.value,{role:'assistant',content:answer}].slice(-40);question.value='';clearMedia();remember()
  }catch(e:unknown){if(alive){messages.value=previous;error.value=e instanceof Error?e.message:'加载失败，请重试'}}
- finally{if(alive)busy.value=false}
+ finally{activeRequest=null;if(alive)busy.value=false}
 }
-onMounted(()=>{if(typeof uni.getWindowInfo==='function')statusBarHeight.value=uni.getWindowInfo().statusBarHeight || 0})
-onUnmounted(()=>{alive=false;if(recording.value)stopVoice(true)})
+onMounted(()=>{
+ if(typeof uni.getWindowInfo==='function')statusBarHeight.value=uni.getWindowInfo().statusBarHeight || 0
+ // #ifdef MP-WEIXIN
+ // Custom navigation still has a WeChat system menu above the page.
+ if(typeof wx!=='undefined' && typeof wx.getMenuButtonBoundingClientRect==='function'){
+  statusBarHeight.value=Math.max(statusBarHeight.value,wx.getMenuButtonBoundingClientRect()?.bottom || 0)
+ }
+ // #endif
+})
+onUnmounted(()=>{alive=false;stopWaiting();if(recording.value)stopVoice(true)})
 </script>
 <style>
-.qa-screen { position:fixed; top:0; right:0; bottom:0; left:0; z-index:100; display:flex; flex-direction:column; box-sizing:border-box; overflow:hidden; background:#eaf1fc; color:#1d1d1f; }
-.qa-header { display:flex; flex-direction:row; flex-shrink:0; align-items:center; justify-content:space-between; padding:12px 18px; border-bottom:1px solid #d8e2f0; background:#f7faff; }
-.qa-back { width:56px; margin:0; padding:0; font-size:15px; line-height:42px; color:#0066cc; background:transparent; border:none; }
+.qa-screen { position:fixed; top:0; right:0; bottom:0; left:0; z-index:100; display:flex; flex-direction:column; box-sizing:border-box; overflow:hidden; background:#edf3fb; color:#1d1d1f; }
+.qa-header { display:flex; flex-direction:row; flex-shrink:0; align-items:flex-start; justify-content:space-between; padding:12px 20px; }
+.qa-back { flex-shrink:0; width:62px; margin:0 0 0 8px; padding:0; font-size:13px; line-height:42px; color:#0066cc; background:transparent; border:none; }
 .qa-back::after { border:none; }
-.qa-heading { display:flex; flex-direction:column; align-items:center; }
-.qa-title { font-size:18px; font-weight:600; line-height:26px; }
+.qa-heading { min-width:0; display:flex; flex-direction:column; }
+.qa-title { font-size:21px; font-weight:600; line-height:28px; }
 .qa-subtitle { font-size:12px; color:#62626b; line-height:20px; }
-.qa-header-space { width:56px; }
 .qa-scroll { flex:1; height:0; min-height:0; width:100%; }
-.qa-transcript { padding:24px 18px; }
-.qa-intro { padding:20px 0; }
+.qa-transcript { padding:8px 20px 20px; }
+.qa-intro { padding:14px; border:1px solid #fff; border-radius:12px; background-color:rgba(255,255,255,.7); }
 .qa-intro-title { display:block; font-size:22px; font-weight:600; line-height:32px; }
 .qa-note { display:block; margin-top:12px; font-size:14px; line-height:24px; color:#62626b; }
 .qa-message { margin:0 0 22px; }
@@ -98,13 +142,31 @@ onUnmounted(()=>{alive=false;if(recording.value)stopVoice(true)})
 .qa-speaker { display:block; margin-bottom:8px; font-size:12px; color:#535f73; }
 .qa-content { display:block; white-space:pre-wrap; overflow-wrap:anywhere; font-size:16px; line-height:27px; }
 .qa-pending { padding:10px 0; font-size:14px; color:#62626b; }
-.qa-composer { flex-shrink:0; padding:12px 16px; padding-bottom:calc(12px + env(safe-area-inset-bottom)); background:#f7faff; border-top:1px solid #d8e2f0; }
+.qa-composer { flex-shrink:0; padding:10px 20px; padding-bottom:calc(10px + env(safe-area-inset-bottom)); background:#edf3fb; border-top:1px solid #d8e2f0; }
+.qa-composer-label { display:block; font-size:13px; font-weight:600; margin-bottom:6px; }
 .qa-tools { display:flex; flex-direction:row; flex-wrap:wrap; gap:8px; margin-bottom:8px; }
 .qa-media { max-width:45%; margin:0; padding:0 10px; line-height:34px; font-size:13px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:#0054a6; background:#e4eefc; border-radius:8px; }
-.qa-input-row { display:flex; flex-direction:row; align-items:flex-end; }
-.qa-input { flex:1; min-width:0; width:0; height:72px; box-sizing:border-box; padding:12px; background:#ffffff; border:1px solid #ccd8e9; border-radius:12px; font-size:15px; color:#1d1d1f; }
-.qa-send { flex-shrink:0; width:64px; margin:0 0 0 10px; padding:0; line-height:44px; font-size:15px; color:#ffffff; background:#0066cc; border-radius:10px; }
-.qa-send[disabled] { color:#616d7e; background:#dbe3ef; }
+.qa-selected-media { display:flex; flex-direction:row; align-items:center; margin-bottom:6px; }
+.qa-selected-names { flex:1; min-width:0; }
+.qa-selected-name { display:block; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; color:#535f73; font-size:12px; line-height:18px; }
+.qa-clear-media { flex-shrink:0; min-height:44px; margin-left:8px; }
+.qa-input-row { display:flex; flex-direction:row; align-items:center; padding-right:4px; background:#ffffff; border:1px solid #ccd8e9; border-radius:10px; }
+.qa-input { flex:1; width:0; min-width:0; height:54px; box-sizing:border-box; padding:9px 4px; font-size:15px; color:#1d1d1f; }
+.qa-icon-button { flex-shrink:0; display:flex; align-items:center; justify-content:center; width:44px; height:44px; margin:0; padding:0; border:0; border-radius:8px; background:#ffffff; }
+.qa-icon-button::after { border:0; }
+.qa-action-icon { width:20px; height:20px; }
+.qa-send { background:#e4eefc; }
+.qa-attach { background:#fff0d8; }
+.qa-voice { background:#e0f4ec; }
+.qa-voice-recording { background:#fbeae8; }
+.qa-icon-button[disabled] { background:#f0f3f7; opacity:.55; }
+.qa-voice-caption { display:block; margin-top:4px; color:#535f73; font-size:12px; }
+.qa-recording-status { display:flex; flex-direction:row; align-items:center; margin-top:6px; min-height:24px; }
+.qa-recording-wave { display:flex; flex-direction:row; align-items:center; justify-content:space-between; width:28px; height:20px; margin-right:8px; }
+.qa-recording-bar { width:3px; height:16px; border-radius:2px; background:#a63127; transform:scaleY(.35); animation:qa-recording-pulse .8s ease-in-out infinite alternate; }
+.qa-recording-status .qa-voice-caption { margin-top:0; }
+@keyframes qa-recording-pulse { from { transform:scaleY(.35); } to { transform:scaleY(1); } }
+@media (prefers-reduced-motion:reduce) { .qa-recording-bar { animation:none; transform:scaleY(.65); } }
 .qa-disclosure { display:block; margin-top:10px; font-size:12px; line-height:18px; color:#62626b; }
 .qa-error { display:flex; flex-direction:row; align-items:center; justify-content:space-between; margin-bottom:10px; font-size:14px; color:#9f3c32; }
 .qa-retry { flex-shrink:0; margin:0 0 0 8px; padding:0 12px; line-height:32px; font-size:13px; color:#0066cc; background:#ffffff; border:1px solid #ccd8e9; border-radius:8px; }

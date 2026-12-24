@@ -1,0 +1,12 @@
+.artist-entry{max-width:900px;margin-inline:auto;display:grid;gap:16px}
+.artist-entry header h2{margin:8px 0 0;line-height:1.35}
+.artist-entry .panel{display:grid;gap:12px}
+.artist-entry .panel h3,.artist-entry p{margin:0}
+.artist-entry form,.artist-entry label{display:grid;gap:8px}
+.artist-entry form{gap:14px}
+.artist-entry input:not([type=checkbox]),.artist-entry select,.artist-entry textarea{width:100%;min-height:42px;border:1px solid #a4b6cd;border-radius:8px;padding:8px;background:white;color:#172134}
+.artist-entry progress{width:100%;accent-color:#0066cc}
+.artist-entry footer,.artist-entry .artist-entry-check{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.artist-entry-filters{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:12px}
+.artist-entry article{border-top:1px solid #cbd8e9;padding:12px 0;display:grid;gap:8px}
+.artist-entry dl{display:grid;gap:8px;margin:0}.artist-entry dl div{display:grid;grid-template-columns:minmax(94px,1fr) 3fr;gap:8px}.artist-entry dd{margin:0;overflow-wrap:anywhere}

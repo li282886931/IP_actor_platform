@@ -228,6 +228,15 @@ export function TrendIcon(props) {
   )
 }
 
+export function ArtistGrowthIcon(props) {
+  return (
+    <Svg {...props}>
+      <path d="M4 20h16M6.5 16v-3M12 16V9M17.5 16V5" />
+      <path d="m5 9 5-4 3 1.8 4.5-3.3" />
+    </Svg>
+  )
+}
+
 export function AlertIcon(props) {
   return (
     <Svg {...props}>
@@ -256,22 +265,29 @@ export function FlareIcon(props) {
 }
 
 const navIcons = {
+  '/admin/project-grants': CheckSquareIcon,
   '/collaboration': CheckSquareIcon,
+  '/workbench/A07': CheckSquareIcon,
   '/preferences': CompassIcon,
   '/investment/projects': ClapperIcon,
   '/investment/safeguards': WalletIcon,
   '/performer/profile': UsersIcon,
   '/performer/opportunities': TicketIcon,
+  '/performer/community': ArtistGrowthIcon,
+  '/partnership/opportunities': SearchIcon,
+  '/partnership/evidence': ClipboardCheckIcon,
+  '/partnership/audience': UsersIcon,
+  '/partnership/valuation': TrendIcon,
+  '/calendar': CalendarIcon,
   '/': HomeIcon,
   '/artist': CompassIcon,
   '/generate': SparkIcon,
   '/users': UsersIcon,
 }
 
-export function NavIcon({ to, ...props }) {
-  const Icon = navIcons[to] || ({
+export function NavIcon({ to, role, ...props }) {
+  const Icon = (role === 'Brand' && to === '/collaboration' ? ChatIcon : navIcons[to]) || ({
     '/admin/data': GridIcon, '/operations/projects': ClapperIcon, '/operations/tasks': CheckSquareIcon,
-    '/partnership/opportunities': CompassIcon, '/partnership/evidence': CheckSquareIcon,
     '/city/projects': ClapperIcon, '/city/review': CheckSquareIcon, '/city/impact': GridIcon,
     '/audience/discover': CompassIcon, '/audience/demand': GridIcon, '/audience/reservations': TicketIcon,
   })[to] || HomeIcon

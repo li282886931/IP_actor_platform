@@ -1,0 +1,124 @@
+<template>
+  <AudienceBoard v-if="layout?.role==='C'" code="C09" initial-panel="edit"/>
+  <view v-else class="prefs-page">
+    <view class="prefs-head"><button class="pen-secondary pen-small" @tap="back">返回</button>
+      <text class="pen-title">个人关注设置</text>
+      <text v-if="layout" class="pen-muted">{{ layout.role==='A'?'管理本人在当前空间的不可用时段。':layout.role==='C'?'查看和管理当前空间的收藏。':'偏好仅保存在当前账号与客户空间。' }}</text>
+    </view>
+    <view v-if="!layout" class="pen-glass"><text class="pen-label">{{ s.token?'当前账号缺少个人关注访问权限。':'请登录后查看个人关注。' }}</text><button v-if="!s.token" class="pen-primary" @tap="signIn">去登录</button></view>
+    <view v-else-if="!data" class="pen-glass">
+      <text v-if="error" class="pen-error" role="alert">{{ error }}</text><button v-if="error" class="pen-secondary" @tap="load(true)">重试</button>
+      <text v-else class="pen-muted" role="status">正在加载个人设置…</text>
+    </view>
+    <template v-else>
+      <view v-if="error" class="pen-glass"><text class="pen-error" role="alert">{{ error }}</text><button v-if="needsReload" class="pen-secondary" @tap="load(false)">刷新记录</button></view>
+      <view v-if="layout.role==='A'" class="pen-glass">
+        <text class="pen-label">个人档期登记</text><text class="pen-muted">登记不可用时段，用于邀请冲突提示。具体时段和备注仅本人可见。</text>
+        <view v-if="!bound" class="prefs-list"><text>关联艺人资料后即可登记档期。</text><button class="pen-secondary" @tap="navigate('A08')">前往我的资料</button></view>
+        <template v-else>
+          <view v-for="field in dateFields" :key="field.key" class="pen-field">
+            <text class="pen-label">{{ field.label }}</text>
+            <picker :mode="field.mode" :value="slot[field.key]" :disabled="busy || needsReload" @change="setSlot(field.key,$event.detail.value)">
+              <view class="pen-input prefs-picker">{{ slot[field.key] || field.placeholder }}</view>
+            </picker>
+          </view>
+          <view class="pen-field"><text class="pen-label">个人备注（选填）</text><input class="pen-input" :maxlength="1000" :disabled="busy || needsReload" :value="slot.note" @input="setSlot('note',$event.detail.value)" /></view>
+          <button class="pen-primary" :disabled="busy || needsReload" @tap="saveSlot">登记档期</button>
+        </template>
+        <view class="prefs-list">
+          <text v-if="!availability.length" class="pen-muted">暂无记录</text>
+          <view v-for="row in availability" :key="row.id" class="prefs-row"><text>{{ slotLabel(row) }}</text><text v-if="row.payload.note" class="pen-muted">{{ row.payload.note }}</text><button class="pen-secondary pen-small" :disabled="!bound || busy || needsReload" @tap="remove(row)">删除档期</button></view>
+        </view>
+      </view>
+      <view v-else-if="layout.role==='C'" class="pen-glass">
+        <text class="pen-label">我的收藏</text>
+        <view class="prefs-list">
+          <text v-if="!favorites.length" class="pen-muted">暂无记录</text>
+          <view v-for="row in favorites" :key="row.id" class="prefs-row"><text>{{ favoriteName(row,data) }}</text><button class="pen-secondary pen-small" :disabled="busy || needsReload" @tap="remove(row)">取消收藏</button></view>
+        </view>
+        <view class="prefs-actions"><button class="pen-secondary" @tap="navigate('C10')">发现演出</button><button class="pen-secondary" @tap="navigate('C08')">查看票夹与预约</button></view>
+      </view>
+      <view v-else class="pen-glass">
+        <text class="pen-label">{{ layout.title }}</text>
+        <view v-for="key in layout.fields" :key="key" class="pen-field">
+          <template v-if="key==='cities'"><text class="pen-label">关注城市</text><input class="pen-input" :disabled="busy || needsReload" :value="values.cities" placeholder="例如：北京、上海" @input="setValue(key,$event.detail.value)" /></template>
+          <template v-else><text class="pen-label">{{ preferenceOptions[key].title }}</text><view class="prefs-actions">
+            <button v-for="item in preferenceOptions[key].items" :key="item[0]" class="pen-secondary pen-small" :class="{'prefs-selected':values[key].includes(item[0])}" :aria-pressed="values[key].includes(item[0])" :disabled="busy || needsReload" @tap="toggle(key,item[0])">{{ item[1] }}</button>
+          </view></template>
+        </view>
+        <view class="prefs-actions"><button class="pen-secondary" :disabled="busy || needsReload" @tap="saveFocus(true)">恢复默认关注</button><button class="pen-primary" :disabled="busy || needsReload" @tap="saveFocus(false)">保存关注设置</button></view>
+      </view>
+      <text v-if="message" class="pen-muted" role="status">{{ message }}</text>
+    </template>
+  </view>
+</template>
+<script setup lang="uts">
+import AudienceBoard from '../../components/AudienceBoard.uvue'
+import {computed,onMounted,ref} from 'vue'
+import {navigate,pagePath,request,session} from '../../services/request.js'
+import {favoriteName,focusInitial,focusWrite,newPreferenceKey,preferenceLayout,preferenceOptions,slotWrite} from '../../services/preferences.js'
+const s=session(),isArtist=s.user?.group_code==='Artist',layout=s.token&&!isArtist?preferenceLayout(s.user):null
+const data=ref<any>(null),values=ref<any>({}),busy=ref(false),needsReload=ref(false),error=ref(''),message=ref('')
+const emptySlot=()=>({start_date:'',start_time:'',end_date:'',end_time:'',note:''})
+const slot=ref<any>(emptySlot())
+const dateFields=[
+  {key:'start_date',label:'开始日期',mode:'date',placeholder:'选择日期'},
+  {key:'start_time',label:'开始时间',mode:'time',placeholder:'选择时间'},
+  {key:'end_date',label:'结束日期',mode:'date',placeholder:'选择日期'},
+  {key:'end_time',label:'结束时间',mode:'time',placeholder:'选择时间'},
+]
+const bound=computed(()=>!!data.value?.members?.find(member=>member.id===s.user?.id)?.artist_id)
+const availability=computed(()=>(data.value?.personal||[]).filter(row=>row.type==='availability'))
+const favorites=computed(()=>(data.value?.personal||[]).filter(row=>row.type==='favorite'))
+let attempt:any=null
+let slotKey=''
+function signIn(){uni.reLaunch({url:'/pages/x00/index'})}
+function back(){
+  if(typeof getCurrentPages==='function'&&getCurrentPages().length>1){uni.navigateBack({delta:1});return}
+  if(layout)uni.reLaunch({url:pagePath(layout.role+'01')});else signIn()
+}
+function setValue(key,value){values.value={...values.value,[key]:value};message.value=''}
+function toggle(key,value){const old=values.value[key];setValue(key,old.includes(value)?old.filter(item=>item!==value):[...old,value])}
+function setSlot(key,value){slot.value={...slot.value,[key]:value};message.value=''}
+function slotLabel(row){return new Date(row.payload.start).toLocaleString('zh-CN')+' 至 '+new Date(row.payload.end).toLocaleString('zh-CN')}
+async function load(initialize){
+  if(!layout)return
+  try{const result=await request('/collaboration');data.value=result;if(initialize)values.value=focusInitial(layout,result);error.value='';needsReload.value=false}
+  catch(e){error.value=e instanceof Error?e.message:'加载失败，请重试';needsReload.value=!!data.value}
+}
+async function write(body,success,applied){
+  if(busy.value||needsReload.value)return
+  busy.value=true;error.value='';message.value=''
+  const signature=JSON.stringify(body)
+  if(attempt?.signature!==signature)attempt={signature,key:newPreferenceKey()}
+  try{
+    await request('/collaboration/personal','POST',{...body,request_key:attempt.key})
+    attempt=null;applied();message.value=success
+    await load(false)
+  }catch(e){error.value=e instanceof Error?e.message:'操作失败，请重试';if(e.statusCode===409){attempt=null;needsReload.value=true}}
+  finally{busy.value=false}
+}
+function saveFocus(reset){
+  try{const body=focusWrite(layout,data.value,values.value,reset)
+    write(body,reset?'已恢复当前角色的默认关注设置':'关注设置已保存',()=>{if(reset)values.value=focusInitial(layout,{})})}
+  catch(e){error.value=e instanceof Error?e.message:'请检查关注设置。'}
+}
+function saveSlot(){
+  if(!bound.value)return
+  try{const body=slotWrite(slot.value,slotKey||newPreferenceKey());slotKey=body.record_key;write(body,'档期已登记',()=>{slot.value=emptySlot();slotKey=''})}
+  catch(e){error.value=e instanceof Error?e.message:'请检查档期。'}
+}
+function remove(row){write({type:row.type,record_key:row.record_key,revision:row.revision,remove:true},row.type==='availability'?'档期已删除':'已取消收藏',()=>{})}
+onMounted(()=>{if(s.token&&isArtist){uni.redirectTo({url:pagePath('A02')});return}if(layout?.role!=='C')load(true)})
+</script>
+<style>
+.prefs-page{box-sizing:border-box;min-height:100vh;padding:16px 16px 44px;background:#eaf1fc;color:#18283e}
+.prefs-head{display:flex;flex-direction:column;align-items:flex-start;gap:8px;margin-bottom:16px}
+.prefs-page .pen-glass{display:flex;flex-direction:column;gap:10px;margin-bottom:12px}
+.prefs-actions{display:flex;flex-wrap:wrap;gap:8px}
+.prefs-page button{margin:0}
+.prefs-page .prefs-selected{color:#004a92;background:#e1efff;border-color:#72a9e1}
+.prefs-picker{display:flex;align-items:center;min-height:42px}
+.prefs-list,.prefs-row{display:flex;flex-direction:column;align-items:flex-start;gap:8px}
+.prefs-row{width:100%;border-top:1px solid #d9e4f3;padding-top:10px}
+</style>

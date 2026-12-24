@@ -174,7 +174,7 @@ def order_show(show_id: int, payload: OrderIn, db: Session = Depends(get_db),
     context = None
     if authorization is not None or x_tenant_id is not None:
         context = resolve_request_context(db, authorization=authorization or '', tenant_header=x_tenant_id)
-        if context.user.group_code not in ('C', 'root'):
+        if context.user.group_code not in ('Audience', 'root'):
             raise HTTPException(status_code=403, detail='Audience reservation access denied')
     show = db.query(Show).filter(Show.id == show_id).first()
     if not show:

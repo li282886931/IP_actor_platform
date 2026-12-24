@@ -1,0 +1,248 @@
+<template>
+  <view v-if="error" class="pen-glass"><text class="pen-error">{{ error }}</text><button class="pen-secondary" @tap="load">重试</button></view>
+  <text v-if="loading" class="pen-muted">正在加载…</text>
+  <view v-if="code === 'BR07'" class="pen-glass">
+    <text class="pen-label">品牌合作三步指引</text>
+    <text class="pen-muted">1. 查看已开放候选；2. 提交意向并等待审核；3. 获准后填写需求、验收交付。</text>
+    <button v-for="entry in brandLinks" :key="entry[0]" class="pen-secondary" @tap="navigate(entry[0])">{{ entry[1] }}</button>
+  </view>
+  <view v-if="code === 'BR02' || code === 'BR08'" class="pen-glass">
+    <template v-if="matching">
+      <text class="pen-label">品牌目标</text>
+      <view class="pen-actions"><button v-for="item in brandMatchGoals" :key="item" class="pen-secondary" :aria-pressed="goalDraft.goals.includes(item)" @tap="toggleGoal(item)">{{goalDraft.goals.includes(item)?'✓ ':''}}{{item}}</button></view>
+      <text class="pen-label">目标客群</text>
+      <view v-for="field in brandMatchAudience" :key="field[0]" class="pen-field"><text>{{field[1]}}</text><input class="pen-input" maxlength="120" v-model="goalDraft.audience[field[0]]" /></view>
+      <text class="pen-muted">数据来源：单独核验授权画像和问卷，记录样本量与统计周期。客群偏好不参与评分。</text>
+    </template>
+    <text class="pen-label">合作候选</text><input class="pen-input" v-model="query" placeholder="搜索项目、城市或艺人" />
+    <button class="pen-secondary" @tap="showFilters = !showFilters">{{ showFilters ? '收起合作筛选' : '展开合作筛选' }}</button>
+    <view v-if="showFilters" class="pen-field">
+      <text class="pen-label">预算上限（元）</text><input class="pen-input" type="digit" v-model="filters.budget" />
+      <text class="pen-label">权益类型</text><view class="pen-actions">
+        <button v-for="type in types" :key="type" class="pen-secondary pen-small" @tap="filters.type = filters.type === type ? '' : type">{{ filters.type === type ? '✓ ' : '' }}{{ type }}</button>
+      </view>
+      <picker mode="date" :value="filters.start" @change="filters.start = $event.detail.value"><text>演出档期起：{{ filters.start || '不限' }}</text></picker>
+      <picker mode="date" :value="filters.end" @change="filters.end = $event.detail.value"><text>演出档期止：{{ filters.end || '不限' }}</text></picker>
+      <button class="pen-secondary" @tap="resetFilters">清空筛选</button>
+      <button class="pen-secondary" @tap="filters.includeUnquoted = !filters.includeUnquoted">{{filters.includeUnquoted?'✓ ':''}}同时查看待报价项目</button>
+      <text class="pen-muted">预算按已共享报价匹配；缺档期的项目仅在未指定日期时显示。</text>
+    </view>
+    <view v-if="matching" class="pen-field"><button class="pen-secondary" @tap="saveFilters">保存草稿</button><text v-if="draftNotice" role="status">{{draftNotice}}</text></view>
+    <button class="pen-secondary" @tap="onlySaved = !onlySaved">{{ onlySaved ? '查看全部候选' : '只看收藏' }}</button>
+    <text v-if="!loading && !error && !candidates.length" class="pen-muted">暂无记录</text>
+    <text v-if="!loading && !error && !candidates.length" class="pen-muted">{{projects.length?'没有符合当前条件的项目。':'当前空间暂无向本账号开放的品牌候选项目。'}}</text>
+    <button v-if="!candidates.length && projects.length && (query || onlySaved || filters.budget || filters.type || filters.start || filters.end || filters.includeUnquoted)" class="pen-secondary" @tap="query='';onlySaved=false;resetFilters()">清除筛选</button>
+    <view v-for="project in candidates" :key="project.id" class="pen-field">
+      <text class="pen-label">{{ project.name }}</text><text class="pen-muted">{{ project.city || '城市待补齐' }} · {{ project.schedule || '档期待补齐' }}</text>
+      <text v-if="project.rights_types?.length" class="pen-muted">开放权益类别：{{project.rights_types.join('、')}}</text>
+      <button v-if="project.can_collaborate" class="pen-primary" @tap="selectCandidate(project.id)">填写合作需求</button>
+      <template v-else>
+        <text class="pen-muted">尚无已共享报价</text>
+        <text v-if="interest(project.id)?.status==='pending'" class="pen-muted">合作意向已提交，待审核</text>
+        <button v-else-if="intentProject!==project.id" class="pen-primary" @tap="startInterest(project.id)">提交合作意向</button>
+        <view v-else class="pen-field">
+          <text class="pen-label">合作意向说明</text><textarea class="pen-input" v-model="intentNote" maxlength="1000" placeholder="请简述合作目标" />
+          <text v-if="intentError" class="pen-error">{{intentError}}</text>
+          <button class="pen-primary" :disabled="busy || !intentNote.trim()" @tap="sendInterest">确认提交意向</button>
+          <button class="pen-secondary" :disabled="busy" @tap="intentProject=0">取消</button>
+        </view>
+      </template>
+      <button v-if="project.can_collaborate" class="pen-secondary" :aria-expanded="expandedCandidate===project.id" @tap="expandedCandidate=expandedCandidate===project.id?0:project.id">{{expandedCandidate===project.id?'收起权益与资料来源':'展开权益与资料来源'}}</button>
+      <template v-if="expandedCandidate===project.id">
+      <text v-if="!project.facts?.length && !project.rights?.length" class="pen-muted">暂无记录</text>
+      <view v-for="fact in project.facts" :key="fact.id"><text class="pen-muted">{{ fact.title }} · {{ fact.status === 'verified' ? '已核验' : '待核验' }}</text></view>
+      <view v-for="right in project.rights" :key="right.id" class="pen-field">
+        <text class="pen-label">{{ right.title }}</text><text class="pen-muted">{{ right.rights_type || '类型待确认' }} · {{ right.amount == null ? '暂无报价' : right.amount + ' 元' }}</text>
+        <text v-for="(entry,index) in right.checklist" :key="index" class="pen-muted">{{ entry.name }} · {{ entry.placement || '—' }} · {{ entry.quantity }} 件 / {{ entry.frequency }} 次 · {{ entry.delivery_date }}</text>
+      </view>
+      </template>
+      <button class="pen-secondary" :disabled="busy" @tap="favorite(project.id)">{{ favorites.some(row=>row.project_id===project.id) ? '取消收藏' : '收藏候选' }}</button>
+      <button v-if="project.can_collaborate && matching && project.id !== projectId" class="pen-secondary" @tap="$emit('select-project',project.id)">选作当前评估项目</button>
+    </view>
+    <text class="pen-muted">缺少授权画像时，匹配分待评估。</text>
+    <view v-if="matching && projectId" class="pen-field">
+      <text class="pen-label">品牌匹配记录</text>
+      <text v-if="!rules.length" class="pen-muted">暂无已核验的品牌匹配规则。</text>
+      <button v-for="rule in rules" :key="rule.id" class="pen-secondary" @tap="chooseRule(rule)">{{ selectedRule?.id === rule.id ? '✓ ' : '' }}{{ rule.name }} · V{{ rule.version_no }}</button>
+      <template v-if="selectedRule">
+        <input class="pen-input" v-model="title" placeholder="记录名称" />
+        <input class="pen-input" v-model="matchSource" placeholder="授权样本、来源及统计周期" />
+        <view v-for="criterion in selectedRule.config.auxiliary_models.brand_match.criteria" :key="criterion.key" class="pen-field">
+          <text class="pen-label">{{ criterion.label }}（0–1）</text><input class="pen-input" v-model="metrics[criterion.key]" />
+        </view>
+        <button class="pen-primary" :disabled="busy" @tap="saveMatch">保存品牌匹配记录</button>
+      </template>
+    </view>
+    <view v-for="row in matchingRecords" :key="row.id" class="pen-field"><text class="pen-label">{{ row.title }}</text>
+      <text class="pen-muted">{{ row.status === 'verified' ? '已核验' : '待核验' }} · 匹配分：{{ row.result.value ?? '待评估' }} · {{ row.payload.source }}</text></view>
+  </view>
+  <view v-if="audiencePage && audience" class="pen-glass">
+    <text class="pen-label">城市观演意向 · {{ audience.month }}</text>
+    <text v-if="!audience.cities.length" class="pen-muted">暂无记录</text>
+    <view v-for="city in audience.cities" :key="city.city" class="pen-row"><text>{{ city.city }}</text><text>{{ city.people }} 人 · {{ city.intents }} 条意向</text></view>
+    <button class="pen-secondary" @tap="sources = true">查看样本来源</button>
+    <view v-if="sources" class="pen-project-overlay">
+      <view class="pen-project-backdrop" @tap="sources = false" />
+      <view class="pen-project-sheet">
+        <view class="pen-row"><text class="pen-label">样本来源</text><button class="pen-secondary pen-small" @tap="sources = false">收起样本来源</button></view>
+        <text class="pen-muted">观众主动登记 · {{ audience.month }} · {{ audience.people }} 位登记观众（按账号去重）。观演意向不代表购票。</text>
+        <text class="pen-muted">购票、问卷、社交画像：暂无授权记录。年龄、消费和兴趣比例不从意向或公开搜索推算。</text>
+      </view>
+    </view>
+  </view>
+  <view v-if="valuation && !loading" class="pen-glass">
+    <text class="pen-label">权益记录</text>
+    <text v-if="!projectId" class="pen-muted">暂无记录</text>
+    <template v-else>
+      <input class="pen-input" v-model="title" placeholder="记录名称" />
+      <text class="pen-muted">只填记录名称即可保存。其余明细可稍后补充。</text>
+      <picker :range="detailNames" @change="detailIndex=Number($event.detail.value)"><view class="pen-input">{{ detailNames[detailIndex] }} ▾</view></picker>
+      <view v-for="field in visibleInputs" :key="field[0]" class="pen-field"><text class="pen-label">{{ field[1] }}</text><input class="pen-input" v-model="form[field[0]]" /></view>
+      <view v-if="code === 'BR11'" class="pen-field">
+        <text class="pen-label">结算建议</text><view class="pen-actions">
+          <button v-for="option in settlementOptions" :key="option" class="pen-small pen-secondary"
+            @tap="form.settlement_recommendation = form.settlement_recommendation === option ? '' : option">{{ form.settlement_recommendation === option ? '✓ ' : '' }}{{ option }}</button>
+        </view>
+        <text class="pen-muted">建议和摘要随项目记录保存，不触发付款。</text>
+      </view>
+      <button class="pen-primary" :disabled="busy" @tap="save">保存权益记录</button>
+      <text v-if="notice" class="pen-muted">{{ notice }}</text>
+      <text v-if="!records.length && !error" class="pen-muted">暂无记录</text>
+      <view v-for="row in records" :key="row.id" class="pen-field">
+        <text class="pen-label">{{ row.title }} · {{ row.status === 'verified' ? '已核验' : '待核验' }}</text>
+        <text class="pen-muted">权益估值：{{ row.result.total_value ?? '待补齐来源' }} · 估值 ROI：{{ percent(row.result.roi) }} · 实际销售 ROI：{{ percent(row.result.sales_roi) }}</text>
+        <text v-if="row.payload.settlement_recommendation" class="pen-muted">结算建议：{{ row.payload.settlement_recommendation }}</text>
+        <text v-if="row.payload.review_summary" class="pen-muted">复盘摘要：{{ row.payload.review_summary }}</text>
+        <button class="pen-secondary" @tap="edit(row)">查看或修改记录</button>
+      </view>
+    </template>
+  </view>
+  <view v-if="code==='BR04' && interests.length" class="pen-glass"><text class="pen-label">合作意向记录</text>
+    <view v-for="row in interests" :key="row.id"><text>{{row.project_name || '已提交意向的项目'}} · {{brandInterestStates[row.status]}}</text><text v-if="row.review_note">审核说明：{{row.review_note}}</text></view>
+  </view>
+  <CollaborationPanel v-if="code === 'BR03' || code === 'BR04' || code === 'BR11'" prefix="BR" :project-id="projectId"
+    :only-kind="code === 'BR11' ? 'rights' : 'brand_demand'" :view="code === 'BR03' ? 'draft' : code === 'BR04' ? 'receipt' : 'evidence'" />
+</template>
+<script setup lang="uts">
+import { computed, onMounted, ref } from 'vue'
+import CollaborationPanel from './CollaborationPanel.uvue'
+import { navigate, request, session, setProject } from '../services/request.js'
+import { brandAmounts, brandNotes, brandLinks, brandInterestStates, brandMatchDraft, brandMatchDraftKey, brandMatchGoals, brandMatchAudience, filterBrandCandidates, mergeBrandCandidates, brandRecords, sponsorshipPayload, rightsTypes, settlementOptions } from '../services/brand.js'
+const props=defineProps({code:{type:String,required:true},projectId:{type:Number,default:0}})
+defineEmits(['select-project'])
+const valuation=['BR06','BR10','BR11'].includes(props.code), audiencePage=['BR09','BR09D'].includes(props.code)
+const matching=props.code==='BR08'
+const activeSession=session()
+const preferenceKey=brandMatchDraftKey(activeSession.user?.id,activeSession.tenant?.id)
+const goalDraft=ref<any>(brandMatchDraft(matching?uni.getStorageSync(preferenceKey):null)), draftNotice=ref('')
+const projects=ref<any[]>([]), favorites=ref<any[]>([]), audience=ref<any>(null), rows=ref<any[]>([])
+const loading=ref(false), busy=ref(false), error=ref(''), query=ref(''), sources=ref(props.code==='BR09D')
+const title=ref(''), form=ref<any>({}), editing=ref<any>(null), notice=ref('')
+const rules=ref<any[]>([]), selectedRule=ref<any>(null), metrics=ref<any>({}), matchSource=ref('')
+const onlySaved=ref(false)
+const showFilters=ref(matching), types=rightsTypes
+const expandedCandidate=ref(0)
+const interests=ref<any[]>([]),intentProject=ref(0),intentNote=ref(''),intentError=ref('')
+let intentAttempt:any=null
+const blankFilters=()=>({budget:'',type:'',start:'',end:'',includeUnquoted:false})
+const filters=ref(matching?goalDraft.value.filters:blankFilters())
+function resetFilters(){filters.value=blankFilters()}
+function toggleGoal(item){const v=goalDraft.value.goals;goalDraft.value.goals=v.includes(item)?v.filter(g=>g!==item):[...v,item]}
+function saveFilters(){try{uni.setStorageSync(preferenceKey,brandMatchDraft({...goalDraft.value,filters:filters.value}));draftNotice.value='筛选草稿已保存在此设备。'}catch{draftNotice.value='保存失败，请重试'}}
+let favoriteAttempt:any=null
+let recordKey='brand-'+Date.now()+'-'+Math.random().toString(36).slice(2)
+let saveAttempt:any=null
+const inputs=[...brandAmounts,...brandNotes,['evidence_ids','证明材料编号（逗号分隔）']]
+const detailNames=['暂不补充','投入拆分','曝光与估值','销售与归因','交付与复盘'],detailIndex=ref(0)
+const detailKeys=[[],['cash_investment','in_kind_investment','valuation_source'],['onsite_exposures','media_exposures','onsite_cpm','media_cpm','rights_value'],['actual_sales_profit','sales_source','attribution_period'],['deliverables','review_summary','evidence_ids']]
+const visibleInputs=computed(()=>inputs.filter(f=>detailKeys[detailIndex.value].includes(f[0])))
+const records=computed(()=>brandRecords(rows.value,props.projectId,'sponsorship'))
+const candidates=computed(()=>filterBrandCandidates(projects.value,query.value,filters.value).filter(project=>!matching||project.can_collaborate).filter(project=>!onlySaved.value ||
+  favorites.value.some(row=>row.project_id===project.id)))
+const matchingRecords=computed(()=>props.code==='BR08'?brandRecords(rows.value,props.projectId,'brand_match'):[])
+const percent=(value)=>value==null?'待评估':(value*100).toFixed(1)+'%'
+function selectCandidate(id){setProject(id);navigate('BR03')}
+function interest(id){return interests.value.find(row=>row.project_id===id)}
+function startInterest(id){intentProject.value=id;intentNote.value='';intentError.value=''}
+async function sendInterest(){
+  const note=intentNote.value.trim(), id=intentProject.value
+  if(!id||!note||busy.value)return
+  const signature=id+':'+note
+  if(intentAttempt?.signature!==signature)intentAttempt={signature,key:'brand-interest-'+Date.now()+'-'+Math.random().toString(36).slice(2)}
+  busy.value=true;intentError.value=''
+  try{
+    await request('/collaboration/brand-interests','POST',{project_id:id,note,request_key:intentAttempt.key})
+    intentAttempt=null;intentProject.value=0;await load()
+  }catch(e:unknown){intentError.value=e instanceof Error?e.message:'提交失败，请重试'}
+  finally{busy.value=false}
+}
+function edit(row){editing.value=row;title.value=row.title;form.value={...row.payload,evidence_ids:(row.payload.evidence_ids || []).join(',')}}
+function chooseRule(rule){selectedRule.value=rule;metrics.value={}}
+async function load(){
+  loading.value=true;error.value=''
+  try {
+    if(audiencePage)audience.value=await request('/workspaces/brand/audience')
+    else if(valuation)rows.value=(await request('/decision/workspace')).records || []
+    else if(['BR02','BR04','BR08'].includes(props.code)){
+      const workspace=await request('/workspaces/brand')
+      projects.value=mergeBrandCandidates(workspace.discovery || [],workspace.projects || [])
+      favorites.value=workspace.favorites || [];interests.value=workspace.interests || []
+      if(matching && props.projectId){
+        const decision=await request('/decision/workspace')
+        rows.value=decision.records || []
+        rules.value=(decision.rules || []).filter(rule=>rule.status==='verified' && rule.config.auxiliary_models?.brand_match)
+      }
+    }
+  }catch(e:unknown){error.value=e instanceof Error?e.message:'加载失败，请重试'}
+  finally{loading.value=false}
+}
+async function favorite(id){
+  if(busy.value)return
+  busy.value=true;error.value=''
+  const saved=favorites.value.find(row=>row.project_id===id), signature=id+':'+(saved?.revision || 0)
+  if(favoriteAttempt?.signature!==signature)favoriteAttempt={signature,key:'fav-'+Date.now()+'-'+Math.random().toString(36).slice(2)}
+  try{
+    await request('/collaboration/personal','POST',{type:'favorite',record_key:'project:'+id,request_key:favoriteAttempt.key,
+      ...(saved?{remove:true,revision:saved.revision}:{payload:{target_type:'project',target_id:String(id)}})})
+    favoriteAttempt=null;await load()
+  }catch(e:unknown){error.value=e instanceof Error?e.message:'加载失败，请重试'}
+  finally{busy.value=false}
+}
+async function save(){
+  if(busy.value || !props.projectId)return
+  busy.value=true;error.value='';notice.value=''
+  try{
+    if(!title.value.trim())throw new Error('请填写记录名称')
+    const previous=editing.value
+    await saveRecord({kind:'sponsorship',title:title.value.trim(),project_id:props.projectId,
+      record_key:previous?.record_key || recordKey,...(previous?{revision:previous.revision}:{}),payload:sponsorshipPayload(form.value)})
+    title.value='';form.value={};editing.value=null;recordKey='brand-'+Date.now()+'-'+Math.random().toString(36).slice(2)
+    notice.value='权益记录已保存，待核验。';await load()
+  }catch(e:unknown){error.value=e instanceof Error?e.message:'加载失败，请重试'}
+  finally{busy.value=false}
+}
+async function saveRecord(body){
+  const signature=JSON.stringify(body)
+  if(saveAttempt?.signature!==signature)saveAttempt={signature,key:'brand-save-'+Date.now()+'-'+Math.random().toString(36).slice(2)}
+  await request('/decision/records','POST',{...body,request_key:saveAttempt.key})
+  saveAttempt=null
+}
+async function saveMatch(){
+  if(busy.value || !props.projectId || !selectedRule.value)return
+  busy.value=true;error.value=''
+  try{
+    if(!title.value.trim() || !matchSource.value.trim())throw new Error('请填写记录名称及授权样本来源')
+    const values=Object.fromEntries(Object.entries(metrics.value).filter(([,value])=>String(value).trim()).map(([key,value])=>{
+      const number=Number(value)
+      if(!Number.isFinite(number) || number<0 || number>1)throw new Error('匹配指标须在 0–1 之间')
+      return [key,number]
+    }))
+    await saveRecord({kind:'brand_match',title:title.value.trim(),project_id:props.projectId,record_key:recordKey,
+      payload:{rule_version_id:selectedRule.value.id,source:matchSource.value.trim(),metrics:values}})
+    title.value='';matchSource.value='';metrics.value={};recordKey='brand-'+Date.now()+'-'+Math.random().toString(36).slice(2)
+    await load()
+  }catch(e:unknown){error.value=e instanceof Error?e.message:'加载失败，请重试'}
+  finally{busy.value=false}
+}
+onMounted(load)
+</script>

@@ -108,6 +108,25 @@ class TicketTier(StrictModel):
         return self
 
 
+class TicketScenarioIn(RequestIn):
+    total_cost: Amount
+    net_ticket_rate: Annotated[float, Field(gt=0, le=1, allow_inf_nan=False)]
+    gift_cost_in_budget: bool
+    tickets: list[TicketTier] = Field(min_length=1, max_length=30)
+
+    @model_validator(mode='after')
+    def validate_scenarios(self):
+        if len({tier.name for tier in self.tickets}) != len(self.tickets):
+            raise ValueError('票档名称不得重复')
+        for tier in self.tickets:
+            quantities = [tier.sales.get(key) for key in ('conservative', 'base', 'optimistic')]
+            if None in quantities or quantities != sorted(quantities):
+                raise ValueError('每个票档须填写三个情景，销量须按压力、基准、乐观递增或持平')
+        if not any(tier.price > 0 and tier.seats > tier.gifts for tier in self.tickets):
+            raise ValueError('至少需要一个有票价和可售座位的票档')
+        return self
+
+
 class RiskScore(StrictModel):
     key: Key
     score: Annotated[float, Field(ge=0, le=10, allow_inf_nan=False)]

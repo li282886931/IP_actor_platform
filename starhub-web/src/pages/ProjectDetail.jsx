@@ -35,7 +35,7 @@ import ReportSuite from '../components/ReportSuite'
 const emptyFactForm = { title: '', content: '', source: '' }
 const emptyEvidenceForm = { name: '', file_url: '', source: '', evidence_type: 'document' }
 const emptyAssumptionForm = { title: '', content: '', confidence: 70 }
-const emptyGateForm = { name: '', required_evidence: '', owner_group: 'B' }
+const emptyGateForm = { name: '', required_evidence: '', owner_group: 'Organizer' }
 const emptyRiskForm = { title: '', mitigation: '', level: 'medium' }
 const emptyMarketFactForm = { title: '', content: '', source: '' }
 

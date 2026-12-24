@@ -10,6 +10,7 @@ from sqlalchemy import func, inspect, text
 from sqlalchemy.orm import Session
 
 from app import database
+from app.database.role_migration import migrate_mysql_role_default, migrate_role_codes
 from app.models import Artist, ProjectVersion, Show, Venue
 from app.services.auth import get_or_create_default_context
 from app.services.connector_registry import seed_connector_definitions
@@ -165,13 +166,8 @@ def seed_initial_data(db: Session):
     for item in DEFAULT_ARTISTS:
         artist = artists_by_name.get(item["name"])
         if not artist:
-            artist = Artist(name=item["name"])
+            artist = Artist(**item)
             db.add(artist)
-        artist.tags = item["tags"]
-        artist.heat_score = item["heat_score"]
-        artist.fan_count = item["fan_count"]
-        artist.risk_level = item["risk_level"]
-        artist.profile = item["profile"]
     db.commit()
 
     if db.query(Show).count() == 0:
@@ -230,7 +226,7 @@ def ensure_runtime_columns():
     if 'password_hash' not in user_columns:
         statements.append("ALTER TABLE users ADD COLUMN password_hash VARCHAR(128) DEFAULT ''")
     if 'group_code' not in user_columns:
-        statements.append("ALTER TABLE users ADD COLUMN group_code VARCHAR(64) DEFAULT 'B'")
+        statements.append("ALTER TABLE users ADD COLUMN group_code VARCHAR(64) DEFAULT 'Organizer'")
 
     if inspector.has_table('artists'):
         artist_columns = {column['name'] for column in inspector.get_columns('artists')}
@@ -330,8 +326,12 @@ def init_db():
     try:
         database.Base.metadata.create_all(bind=database.engine)
         ensure_runtime_columns()
+        migrate_mysql_role_default(database.engine)
         db = database.SessionLocal()
         try:
+            migrate_role_codes(db)
+            from app.integrations.builtin_skills import register_builtin_skills
+            register_builtin_skills()
             seed_connector_definitions(db)
             seed_initial_data(db)
             get_or_create_default_context(db)

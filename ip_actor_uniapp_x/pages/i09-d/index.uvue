@@ -1,6 +1,6 @@
 <template>
-  <PenPage code="I09D" />
+  <InvestorEntry code="I09D" />
 </template>
 <script setup lang="uts">
-import PenPage from "../../components/PenPage.uvue"
+import InvestorEntry from "../../components/InvestorEntry.uvue"
 </script>

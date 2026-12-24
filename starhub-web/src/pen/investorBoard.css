@@ -1,0 +1,29 @@
+.iv-board{display:grid;gap:20px;color:#1d1d1f;min-width:0;font-size:14px;--iv-blue:#0066cc}
+.iv-readonly{display:block;min-height:43px;border-radius:10px;background:#f2f5fa;color:#46536a;padding:10px}
+.iv-pair{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.app-shell:has(.iv-board) .app-workspace{background:radial-gradient(ellipse at 84% 28%,#c7d6f588,transparent 43%),linear-gradient(140deg,#eaf4f2,#f0edf6 58%,#eaf1fc)}
+.iv-board .iv-next{padding:6px 18px;color:#62626b;font-size:13px}
+.iv-assessment table{table-layout:fixed}.iv-assessment table th:first-child{width:36.6%}.iv-assessment thead th:nth-child(2){width:40.3%}
+.iv-board .iv-assessment :is(th,td){padding:8px 0}.iv-board .iv-assessment tbody td:last-child{color:#80510e}
+.iv-board .iv-assessment thead th{height:34px;background:#f6f8fc;font-weight:500;font-size:12px}
+.iv-source{min-height:171px}
+@media(min-width:1025px){
+ .app-shell:has(.iv-board) .topbar{height:57px;min-height:57px;padding-block:4px}
+ .workspace-content .iv-board .iv-title{min-height:59px;margin-bottom:-5px}
+ .iv-board .iv-title>.iv-button{width:140px;margin-right:10px}
+ .iv-board .iv-steps{height:72px;padding-block:5px}
+ .iv-board .iv-steps a{height:42px}.iv-board .iv-steps small{line-height:15px}
+ .iv-board .iv-metrics,.iv-board .iv-assessment,.iv-board .iv-split,.iv-board .iv-receipt,.iv-board .iv-source{margin-right:8px}
+ .iv-board .iv-receipt{min-height:481px}
+}
+.iv-input-panel{min-height:210px}.iv-input-panel header{display:flex;align-items:center;justify-content:space-between;gap:12px}
+@media(min-width:1025px){.iv-board .iv-title{min-height:59px}.iv-board .iv-steps{margin-bottom:7px}.iv-board .iv-steps:has(+.iv-strip){margin-bottom:-8px}.iv-board .iv-split.guide .iv-panel{min-height:342px}.iv-board .iv-split:not(.guide)>.iv-panel:nth-child(2){min-height:354px}}
+.iv-board h2,.iv-board h3,.iv-board p{margin:0}.iv-board h2{font-size:29px;line-height:1.35;font-weight:600}.iv-board h3{font-size:19px;font-weight:650}.iv-board p,.iv-board small{line-height:1.55}.iv-board small,.iv-muted,.iv-title p{color:#62626b}
+.iv-title,.iv-assessment header,.iv-board footer{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}.iv-title{min-height:59px}.iv-title p{font-size:12px;margin-top:6px}
+.iv-panel,.iv-steps,.iv-strip{background:#ffffffb8;border:1px solid #ffffffcb;border-radius:20px;padding:16px;min-width:0}.iv-panel>p{margin:12px 0}.iv-steps{padding:6px 8px;border-radius:18px;min-height:72px}.iv-steps>div{display:grid;grid-template-columns:repeat(8,1fr);gap:5px}.iv-steps a{display:grid;padding:3px 8px;border-radius:8px;color:#333;text-decoration:none;background:#f2f5fa}.iv-steps a.current{background:#deebff;color:#004f9f}.iv-steps small{font-size:11px}.iv-steps>small{display:block;margin:3px 7px}
+.iv-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}.iv-metrics section{min-height:110px;display:grid;align-content:space-between}.iv-metrics strong{font-size:28px}
+.iv-assessment{padding:18px;min-height:363px}.iv-assessment header{min-height:68px}.iv-assessment header small{display:block;margin-top:7px}.iv-scroll{overflow:auto}.iv-board table{margin:12px 0;width:100%;border-collapse:collapse;text-align:left;font-size:13px}.iv-board thead{background:#ecf1fa}.iv-board th,.iv-board td{padding:12px 8px;border-bottom:1px solid #dce4ef;text-align:left}.iv-board tbody tr{height:48px}.iv-board tbody th{font-weight:550}
+.iv-split{display:grid;grid-template-columns:minmax(0,706fr) minmax(0,368fr);gap:22px;align-items:start}.iv-split.guide{grid-template-columns:minmax(0,425fr) minmax(0,650fr)}.iv-guide{display:flex;justify-content:space-around;gap:22px;padding:12px 24px}.iv-check{display:block;padding:10px}.iv-form{display:grid;gap:14px;min-height:545px}.iv-field{display:grid;gap:5px;font-size:13px}.iv-field input,.iv-field select,.iv-field textarea{min-height:43px;width:100%;padding:8px 10px;border:1px solid #c4d2e3;border-radius:10px;background:white;color:#1d1d1f}.iv-field textarea{min-height:85px}
+.iv-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 28px;margin-top:12px}.iv-fields+.iv-field{margin-top:10px}.iv-strip{padding:10px;border-radius:14px}.iv-results{min-height:260px}.iv-bound{min-height:122px}.iv-receipt{min-height:410px}.iv-actions{background:#ffffffd9;padding:12px 20px;border-radius:14px}.iv-board .iv-button,.iv-board footer button{display:inline-flex;align-items:center;justify-content:center;background:#0066cc;color:white;border:0;border-radius:13px;min-height:40px;padding:8px 18px;text-decoration:none;cursor:pointer}.iv-board :disabled{opacity:.6;cursor:default}.iv-link{color:#0066cc;background:transparent;border:0;cursor:pointer}
+@media(min-width:1025px){.workspace-content:has(.iv-board){padding:28px 24px 24px 28px}.iv-board .iv-assessment{margin-top:4px}}
+@media(max-width:780px){.iv-split,.iv-split.guide,.iv-fields{grid-template-columns:1fr}.iv-steps>div{grid-template-columns:repeat(4,1fr)}.iv-guide{display:grid}.iv-metrics{gap:6px}.iv-metrics section{padding:10px}.iv-title h2{font-size:24px}.iv-assessment,.iv-form,.iv-receipt{min-height:0}}

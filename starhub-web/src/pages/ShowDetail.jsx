@@ -3,7 +3,7 @@ import { Link, useParams } from 'react-router-dom'
 
 import { getShow, mockOrder } from '../api'
 
-export default function ShowDetail({ role = 'C' }) {
+export default function ShowDetail({ role = 'Audience' }) {
   const { id } = useParams()
   const [show, setShow] = useState(null)
   const [status, setStatus] = useState('loading')
@@ -97,7 +97,7 @@ export default function ShowDetail({ role = 'C' }) {
           </dl>
         </article>
 
-        {role === 'C' ? (
+        {role === 'Audience' ? (
           <aside className="panel booking-panel">
             <div className="panel-heading">
               <div>
@@ -134,7 +134,7 @@ export default function ShowDetail({ role = 'C' }) {
               <span>演出场馆<strong>{show.venue || '待公布'}</strong></span>
               <span>演出日期<strong>{show.date || '待公布'}</strong></span>
             </div>
-            {!['C', 'Investor'].includes(role) && <Link className="button button-primary button-block" to="/generate">生成宣发内容</Link>}
+            {!['Audience', 'Investor'].includes(role) && <Link className="button button-primary button-block" to="/generate">生成宣发内容</Link>}
           </aside>
         )}
       </section>

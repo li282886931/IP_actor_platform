@@ -37,7 +37,7 @@ def mysql(monkeypatch):
     config_json = SurveyConfig.model_validate(config()).model_dump(mode="json")
     with sessions.begin() as db:
         tenant = Tenant(name="隔离测试空间")
-        user = User(name="测试主办方", group_code="B")
+        user = User(name="测试主办方", group_code="Organizer")
         db.add_all([tenant, user])
         db.flush()
         survey = Survey(tenant_id=tenant.id, owner_id=user.id, public_token=secrets.token_urlsafe(24),

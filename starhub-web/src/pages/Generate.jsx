@@ -56,7 +56,7 @@ const initialGenerationState = (storageKey) => {
   }
 }
 
-export default function Generate({ role = 'B', currentUser, tenantId }) {
+export default function Generate({ role = 'Organizer', currentUser, tenantId }) {
   const storageKey = currentUser?.id && tenantId
     ? `${GENERATION_STORAGE_KEY}:${tenantId}:${currentUser.id}`
     : null

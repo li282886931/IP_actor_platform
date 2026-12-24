@@ -16,11 +16,11 @@ from app.models import Tenant, TenantMember, User, UserGroup
 
 
 GROUPS = [
-    {"code": "root", "name": "超级管理员", "permissions": ["user:manage"], "role": "B"},
-    {"code": "B", "name": "主办方", "permissions": ["project:read", "project:write", "finance:calculate", "decision:write", "task:write"], "role": "B"},
+    {"code": "root", "name": "超级管理员", "permissions": ["user:manage"], "role": "Organizer"},
+    {"code": "Organizer", "name": "主办方", "permissions": ["project:read", "project:write", "finance:calculate", "decision:write", "task:write"], "role": "Organizer"},
     {"code": "Brand", "name": "品牌方", "permissions": ["project:read"], "role": "Brand"},
-    {"code": "G", "name": "政府 / 文旅", "permissions": ["project:read"], "role": "G"},
-    {"code": "C", "name": "观众端", "permissions": ["show:read"], "role": "C"},
+    {"code": "Government", "name": "政府 / 文旅", "permissions": ["project:read"], "role": "Government"},
+    {"code": "Audience", "name": "观众端", "permissions": ["show:read"], "role": "Audience"},
     {"code": "Investor", "name": "资方", "permissions": ["investment:read"], "role": "Investor"},
     {"code": "Artist", "name": "艺人", "permissions": ["artist:own:read"], "role": "Artist"},
 ]
@@ -28,10 +28,10 @@ GROUPS = [
 
 DEFAULT_USERS = [
     {"account": "root", "name": "超级管理员", "group_code": "root"},
-    {"account": "b_user", "name": "主办方用户", "group_code": "B"},
+    {"account": "b_user", "name": "主办方用户", "group_code": "Organizer"},
     {"account": "brand_user", "name": "品牌方用户", "group_code": "Brand"},
-    {"account": "g_user", "name": "政府文旅用户", "group_code": "G"},
-    {"account": "c_user", "name": "观众用户", "group_code": "C"},
+    {"account": "g_user", "name": "政府文旅用户", "group_code": "Government"},
+    {"account": "c_user", "name": "观众用户", "group_code": "Audience"},
     {"account": "investor_user", "name": "资方用户", "group_code": "Investor"},
     {"account": "artist_user", "name": "艺人用户", "group_code": "Artist"},
 ]
@@ -164,11 +164,21 @@ def parse_session_token(token: str) -> Tuple[int, int]:
     return user_id, tenant_id
 
 
+_PLACEHOLDER_PROFILE_NAMES = frozenset({
+    '小程序用户', '小程序账号', '微信用户', '微信小程序用户', '游客用户', '匿名用户',
+})
+
+
+def normalize_profile_name(name: Optional[str]) -> str:
+    name = (name or '').strip()
+    return '' if name in _PLACEHOLDER_PROFILE_NAMES else name
+
+
 def group_role(group_code: str):
     for group in GROUPS:
         if group["code"] == group_code:
             return group["role"]
-    return "C"
+    return "Audience"
 
 
 def can_manage_users(group_code: str):
@@ -213,6 +223,8 @@ def get_or_create_default_context(db: Session, *, account='root', name='超级�
             )
             db.add(default_user)
             db.flush()
+            db.add(TenantMember(tenant_id=tenant.id, user_id=default_user.id,
+                                role=item['group_code']))
         else:
             default_user.password_hash = default_user.password_hash or hash_password('123456')
             default_user.group_id = groups_by_code[item["group_code"]].id
@@ -225,8 +237,8 @@ def get_or_create_default_context(db: Session, *, account='root', name='超级�
             account=account,
             name=name or account,
             password_hash=hash_password('123456'),
-            group_id=groups_by_code['B'].id,
-            group_code='B',
+            group_id=groups_by_code['Organizer'].id,
+            group_code='Organizer',
             status='active',
         )
         db.add(user)

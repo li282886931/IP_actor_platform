@@ -1134,4 +1134,34 @@ CREATE TABLE survey_audits (
   FOREIGN KEY(actor_id) REFERENCES users (id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+CREATE TABLE brand_discovery (
+  project_id INTEGER NOT NULL,
+  tenant_id INTEGER NOT NULL,
+  scope VARCHAR(24) NOT NULL,
+  brand_user_ids JSON NOT NULL,
+  rights_types JSON NOT NULL,
+  revision INTEGER NOT NULL,
+  PRIMARY KEY (project_id),
+  FOREIGN KEY(project_id) REFERENCES projects (id) ON DELETE CASCADE,
+  FOREIGN KEY(tenant_id) REFERENCES tenants (id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE INDEX ix_brand_discovery_tenant_id ON brand_discovery (tenant_id);
+
+CREATE TABLE brand_interests (
+  id INTEGER NOT NULL AUTO_INCREMENT,
+  tenant_id INTEGER NOT NULL,
+  project_id INTEGER NOT NULL,
+  brand_user_id INTEGER NOT NULL,
+  note VARCHAR(1000) NOT NULL,
+  status VARCHAR(24) NOT NULL,
+  review_note VARCHAR(500) NOT NULL,
+  revision INTEGER NOT NULL,
+  PRIMARY KEY (id),
+  CONSTRAINT uq_brand_interest_project_user UNIQUE (project_id, brand_user_id),
+  FOREIGN KEY(tenant_id) REFERENCES tenants (id),
+  FOREIGN KEY(project_id) REFERENCES projects (id) ON DELETE CASCADE,
+  FOREIGN KEY(brand_user_id) REFERENCES users (id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE INDEX ix_brand_interests_tenant_id ON brand_interests (tenant_id);
+
 SET FOREIGN_KEY_CHECKS = 1;

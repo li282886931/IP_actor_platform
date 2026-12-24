@@ -1,0 +1,118 @@
+<template>
+ <view class="ivm" :data-investor-board="code">
+  <view class="ivm-head"><text class="ivm-overline">锐音场 · 资方工作区</text><text class="ivm-title">{{investorNames[code]}}</text></view>
+  <view v-if="!authorized" role="alert">缺少资方访问权限。</view>
+  <view v-else-if="loading" role="status">正在读取资方资料…</view>
+  <view v-else-if="loadError" role="alert">{{loadError}} <button @tap="load">重试</button></view>
+  <template v-else>
+   <view class="ivm-nav" aria-label="投资评估流程"><button v-for="(pair,i) in flowLabels" :key="pair[0]" :aria-current="roleStage(code)===i+1?'step':null" @tap="go(roleTargets[i])">{{i+1}} {{pair[0]}}</button></view>
+   <view class="ivm-card"><template v-if="ctx.projects.length"><text>当前授权项目</text>
+    <picker :disabled="busy" :range="ctx.projects" range-key="name" @change="chooseProject"><view class="ivm-picker">{{ctx.project?.name}} ▾</view></picker></template>
+    <text v-else>暂无记录。请联系管理员分配项目职责。</text>
+    <text v-if="ctx.project && !ctx.finance" class="ivm-muted">缺少本项目财务与版本权限。</text>
+   </view>
+   <view v-if="code==='I01'" class="ivm-metrics"><view v-for="item in metrics" :key="item[0]"><text>{{item[0]}}</text><strong>{{item[1]}}</strong></view></view>
+   <view v-if="code==='I01' || code==='I02'" class="ivm-card"><text class="ivm-label">评估事项</text>
+    <view class="ivm-line" v-for="row in summary" :key="row[0]"><text>{{row[0]}}</text><text>{{row[1]}}</text></view>
+    <text class="ivm-muted">按当前身份读取；未核验项不显示为完成。</text>
+    <button @tap="go(code==='I01'?'I02':'I03')">{{code==='I01'?'查看项目':'提出投资意见'}}</button>
+   </view>
+   <view v-if="code==='I08'" class="ivm-card"><button @tap="toggleGuide">三步操作指引 · {{guide?'收起':'展开'}}</button>
+    <text v-if="guide">① 选择授权项目　② 勾选关注项　③ 核对来源并提出投资意见</text>
+    <button v-for="label in ['回报','止损','资金安全']" :key="label" @tap="focus(label)">{{draft[label]?'✓ ':''}}{{label}}</button>
+    <text>项目版本：{{ctx.version?'V'+ctx.version.version_no:'暂无记录'}} · 现金流：{{ctx.flows.length}} 笔</text>
+    <button @tap="go(draft['止损']?'I11':draft['资金安全']?'I10':draft['回报']?'I07':'I02')">查看评估与补件</button>
+   </view>
+   <view v-if="code==='I03'" class="ivm-card"><text>投资条件 *</text><textarea v-model="draft.conditions" placeholder="填写投资条件或需要补充的材料" :disabled="!canWrite"/>
+    <text>意向金额（元，可选）</text><input v-model="draft.amount" type="digit" :disabled="!canWrite"/>
+    <text>主办方处理人</text><picker :disabled="!canWrite" :range="ctx.recipients" range-key="name" @change="pick('recipient',ctx.recipients,$event)"><view class="ivm-picker">{{recipientName}}</view></picker>
+    <text>引用测算版本</text><picker :disabled="!canWrite" :range="ctx.versions" range-key="version_no" @change="pick('version',ctx.versions,$event)"><view class="ivm-picker">{{versionName}}</view></picker>
+    <text class="ivm-muted">发送意见不等于签约或放款。</text><button :disabled="!canWrite" @tap="save">保存草稿</button>
+    <button class="ivm-primary" :disabled="!canWrite" @tap="submit('opinion')">发送投资意见</button><button @tap="go('I04')">查看发送回执</button>
+   </view>
+   <view v-if="code==='I04'" class="ivm-card"><text class="ivm-label">处理回执</text><text v-if="!ctx.receipts.length">暂无记录</text>
+    <view v-for="r in ctx.receipts" :key="r.id" class="ivm-line"><text>{{r.title}} · {{r.recipient_name||'待确认'}}</text><text>{{states[r.status]||'待核验'}}</text></view>
+    <button @tap="go('I03')">返回投资意见</button><button @tap="go('I01')">返回工作台</button>
+   </view>
+   <template v-if="sections[code] || code==='I07a'">
+    <view class="ivm-card"><text class="ivm-label">{{code==='I07a'?'填写现金流凭证':'当前步骤所需资料'}}</text>
+     <template v-if="code==='I07a'"><text>现金流日期</text><picker mode="date" :disabled="!canWrite" @change="draft.date=$event.detail.value"><view class="ivm-picker">{{draft.date||'选择实际发生日期'}}</view></picker>
+      <text>现金流金额（元）</text><input v-model="draft.amount" :disabled="!canWrite" placeholder="投入为负，回款为正"/></template>
+     <template v-else><view v-for="field in sections[code]" :key="field[0]" class="ivm-field"><text>{{field[0]}}</text>
+      <text v-if="field[1]==='read'" class="ivm-muted">{{field[2]}}</text>
+      <view v-else-if="field[1]==='person'"><picker :disabled="!canWrite" :range="ctx.members" range-key="name" @change="pick('owner',ctx.members,$event)"><view class="ivm-picker">{{ownerName}}</view></picker>
+       <picker mode="date" :disabled="!canWrite" @change="draft.deadline=$event.detail.value"><view class="ivm-picker">{{draft.deadline||'选择期限'}}</view></picker></view>
+      <input v-else v-model="draft[field[0]]" :disabled="!canWrite" :placeholder="field[2]"/>
+     </view></template>
+     <template v-if="code==='I07a'||code==='I09'||code==='I09D'"><text>关联凭证</text><picker :disabled="!canWrite" :range="ctx.evidence" range-key="name" @change="pick('proof',ctx.evidence,$event)"><view class="ivm-picker">{{proofName}}</view></picker></template>
+    </view>
+    <view class="ivm-card"><text class="ivm-label">结果、证据与下一步处理</text><view v-for="row in resultRows" :key="row[0]" class="ivm-line"><text>{{row[0]}}</text><text>{{row[1]}}</text></view>
+     <text class="ivm-muted">{{boundary}}</text></view>
+    <button v-if="code==='I07a'" class="ivm-primary" :disabled="!canWrite" @tap="submit('cash')">保存现金流记录</button>
+    <button v-else :disabled="!canWrite" @tap="save">保存草稿</button><button @tap="go(nextCode)">{{investorNames[nextCode]}}</button>
+   </template>
+   <text v-if="message" class="ivm-muted" role="status">{{message}}</text><text v-if="error" class="ivm-error" role="alert">{{error}}</text>
+   <view class="ivm-nav"><button v-for="dest in links" :key="dest" :disabled="busy" @tap="go(dest)">{{investorNames[dest]}}</button></view>
+   <button v-if="code!=='I09D'" @tap="go('I09D')">数据助手</button>
+   <view class="ivm-nav"><button @tap="openPreferences()" :disabled="busy">个人关注</button><button @tap="switchSpace" :disabled="busy">切换客户空间</button><button @tap="signOut" :disabled="busy">退出登录</button></view>
+   <DataAssistant v-if="drawer" :key="ctx.project?.id||0" :project-id="ctx.project?.id||0" @project="assistantProject" @close="drawer=false"/>
+   <button v-if="code==='I09D' && !drawer" @tap="drawer=true">打开尽调数据助手</button>
+  </template>
+ </view>
+</template>
+<script setup lang="uts">
+import {roleFlow} from '../services/roleFlow.js'
+const {labels:flowLabels,targets:roleTargets,stage:roleStage}=roleFlow('Investor','mobile')
+import {openPreferences} from '../services/preferences.js'
+import {ref,computed,onMounted,onUnmounted} from 'vue'
+import {onShow} from '@dcloudio/uni-app'
+import DataAssistant from './DataAssistant.uvue'
+import {investorNames,investorContext,investorScope,investorService} from '../services/investor.js'
+import {session,request,logout,pagePath,currentProject,setProject} from '../services/request.js'
+const props=defineProps({code:{type:String,required:true}}),code=props.code
+const scope=investorScope(),svc=investorService(),authorized=!!scope
+const data=ref<any>({}),collab=ref<any>({}),selected=ref(currentProject()),draft=ref<any>({}),ctx=computed(()=>investorContext(data.value,collab.value,selected.value))
+const loading=ref(true),busy=ref(false),loadError=ref(''),error=ref(''),message=ref(''),guide=ref(true),drawer=ref(code==='I09D')
+const canWrite=computed(()=>authorized && ctx.value.finance && !!ctx.value.project && !busy.value)
+const links=['I01','I02','I03','I04','I07','I07a','I08','I09','I10','I11'].filter(k=>k!==code)
+const nextCode=({I07:'I07a',I07a:'I07',I09:'I10',I09D:'I10',I10:'I11',I11:'I03'})[code] || 'I01'
+const dd=[['尽调范围','read','当前授权项目'],['票务授权','read','暂无已授权票务回执'],['审阅意见','edit','填写独立审阅意见']]
+const sections={I07:[['出资及付款日','edit','填写真实金额与日期'],['预计回款及回款日','edit','按合同与版本'],['回报与分配条款','edit','核验合同依据'],['压力情景','edit','填写已核验情景']],I09:dd,I09D:dd,I10:[['监管账户','read','仅登记凭证，不执行划款'],['放款节点','edit','按合同核验条件'],['分账依据','edit','实收、退款及手续费'],['授权范围','read','资方只读；执行需独立权限']],I11:[['触发阈值','edit','按合同填写'],['止损费用','edit','实际已付及预计损失'],['责任人／期限','person',''],['退出依据','edit','合同条款或审批凭证']]}
+const states={shared:'待主办方回复',replied:'已回复',approved:'已确认',accepted:'已验收',declined:'已拒绝',withdrawn:'已撤回',needs_more:'待补充'}
+const rate=(n)=>Number.isFinite(n)?(100*n).toFixed(2)+'%':'待补齐'
+const metrics=computed(()=>[['评估项目',ctx.value.projects.length],['待补材料',ctx.value.pending],['IRR',rate(ctx.value.irr)]])
+const summary=computed(()=>[['项目版本',ctx.value.version?'V'+ctx.value.version.version_no:'暂无记录'],['投入与回款',ctx.value.flows.length?ctx.value.flows.length+' 笔现金流':'日期及金额待补'],['回报与止损',rate(ctx.value.irr)],['保障凭证',ctx.value.latest?.payload?.custody_reference||'待补齐']])
+const resultRows=computed(()=> code==='I10'?[['监管凭证',ctx.value.latest?.payload?.custody_reference||'暂无记录'],['放款／分账','暂无机构回执'],['异常处理','待核验']]:code==='I11'?[['止损金额',ctx.value.latest?.payload?.stop_loss_amount??'待补齐'],['触发审批','待独立审批'],['退出安排',ctx.value.latest?.payload?.exit_plan||'暂无记录']]:code.startsWith('I09')?[['收入证据','暂无已授权票务回执'],['项目凭证',ctx.value.evidence.length+' 份'],['投资意见',ctx.value.receipts.length+' 条已发送']]:[['ROI',rate(ctx.value.roi)],['IRR／现金流',rate(ctx.value.irr)],['止损方案',ctx.value.latest?.payload?.exit_plan||'暂无记录']])
+const boundary=code==='I10'?'以机构实际回执为准，不承诺已到账。':code==='I11'?'预案草稿不代表已审批或可退出。':'仅根据已授权资料核验；缺少凭证不产生测算结果。'
+const recipientName=computed(()=>ctx.value.recipients.find(m=>m.id===draft.value.recipient)?.name||'选择处理人')
+const ownerName=computed(()=>ctx.value.members.find(m=>m.id===draft.value.owner)?.name||'选择成员')
+const versionName=computed(()=>{const v=ctx.value.versions.find(v=>v.id===(draft.value.version||ctx.value.version?.id));return v?'V'+v.version_no:'选择版本'})
+const proofName=computed(()=>ctx.value.evidence.find(e=>e.id===draft.value.proof)?.name||'选择项目凭证')
+let alive=true,seq=0,mounted=false
+function restore(){draft.value=svc.read(ctx.value.project?.id,code);guide.value=svc.read(0,'guide').open!==false;message.value='';error.value=''}
+async function load(){if(!authorized)return;const n=++seq;loading.value=true;loadError.value=''
+ try{const res=await svc.load();if(!alive||n!==seq)return;data.value=res.data;collab.value=res.collab;restore()}catch(e){if(alive&&n===seq)loadError.value=e.message}finally{if(alive&&n===seq)loading.value=false}}
+function go(k){if(!busy.value && investorNames[k])uni.redirectTo({url:pagePath(k)})}
+function chooseProject(e){assistantProject(ctx.value.projects[Number(e.detail.value)]?.id)}
+function assistantProject(id){if(!busy.value && ctx.value.projects.some(p=>p.id===id)){selected.value=id;setProject(id);restore()}}
+function pick(k,list,e){draft.value[k]=list[Number(e.detail.value)]?.id}
+function toggleGuide(){guide.value=!guide.value;svc.store(0,'guide',{open:guide.value})}
+function focus(k){draft.value[k]=!draft.value[k];svc.store(ctx.value.project?.id,code,draft.value)}
+function save(){if(!canWrite.value)return;try{svc.store(ctx.value.project.id,code,draft.value);message.value='草稿已保存到本机。';error.value=''}catch(e){error.value=e.message}}
+async function submit(op){if(!canWrite.value)return;busy.value=true;error.value=''
+ try{await svc[op](ctx.value,draft.value);if(alive)uni.redirectTo({url:pagePath(op==='cash'?'I07':'I04')})}catch(e){if(alive)error.value=e.message}finally{if(alive)busy.value=false}}
+function signOut(){logout();uni.reLaunch({url:'/pages/x00/index'})}
+async function switchSpace(){if(busy.value)return;busy.value=true;try{const r=await request('/miniapp/screens/S02');const rows=r.items||[];if(!rows.length){message.value='暂无记录';return}
+ const index=await new Promise<number>((resolve)=>uni.showActionSheet({itemList:rows.map(i=>i.title),success:e=>resolve(e.tapIndex),fail:()=>resolve(-1)}));if(index<0)return
+ const id=Number(rows[index]?.context?.tenant_id);if(!Number.isSafeInteger(id)||id<1)throw new Error('请选择有效空间。')
+ const changed=await request('/tenants/switch?tenant_id='+id,'POST',{});if(!changed.token||Number(changed.current_tenant?.id)!==id)throw new Error('空间切换失败，请重试。')
+ uni.setStorageSync('starhub-token',changed.token);uni.setStorageSync('starhub-tenant',changed.current_tenant);uni.reLaunch({url:pagePath('I01')})
+ }catch(e){error.value=e.message}finally{busy.value=false}}
+onMounted(()=>{mounted=true;if(!session().token){uni.reLaunch({url:'/pages/x00/index'});return}load()})
+onShow(()=>{if(mounted && investorScope()!==scope)uni.reLaunch({url:'/pages/x00/index'})})
+onUnmounted(()=>{alive=false;seq++})
+</script>
+<style scoped>
+.ivm :deep(.qa-screen){top:44px;top:var(--window-top,44px)}
+.ivm{padding:16px 14px 40px;background:#edf3fb;color:#20252e;min-height:100vh;box-sizing:border-box}.ivm-head,.ivm-card,.ivm-field{display:flex;flex-direction:column;gap:9px}.ivm-head{margin:0 0 14px}.ivm-title{font-size:24px;font-weight:650}.ivm-overline,.ivm-muted{color:#526479;font-size:13px}.ivm-card,.ivm-metrics>view{background:#fff;border-radius:16px;padding:14px;box-sizing:border-box}.ivm-card{margin:12px 0}.ivm-label{font-size:17px;font-weight:600}.ivm-line{display:flex;align-items:center;justify-content:space-between;gap:12px;border-top:1px solid #e1e8ef;padding:10px 0;font-size:14px}.ivm-metrics,.ivm-nav{display:flex;gap:8px;flex-wrap:wrap}.ivm-metrics>view{flex:1;display:flex;flex-direction:column;gap:5px;font-size:12px}.ivm input,.ivm textarea,.ivm-picker{width:100%;min-height:42px;background:#f2f6fb;border-radius:9px;padding:8px;box-sizing:border-box}.ivm textarea{height:80px}.ivm button{font-size:14px;min-height:42px;margin:4px 0;color:#184f89}.ivm-nav button{flex:1 0 44%;padding:4px}.ivm .ivm-primary{background:#0066cc;color:white}.ivm-error{color:#ab301f}
+</style>

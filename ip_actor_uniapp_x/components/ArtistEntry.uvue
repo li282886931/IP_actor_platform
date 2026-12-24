@@ -1,0 +1,143 @@
+<template>
+ <view class="pen-page entry-mobile" :data-pen-code="code" :data-pen-node="node.id">
+  <button class="pen-secondary pen-small" @tap="go('A01')">返回艺人工作台</button>
+  <text class="pen-title">{{node.title}}</text>
+  <text v-if="!allowed" class="pen-error">仅艺人账号登录后可进入。</text>
+  <template v-else>
+   <view v-if="error" class="pen-glass"><text class="pen-error" role="alert">{{error}}</text><button class="pen-secondary" @tap="load">刷新记录</button></view>
+   <text v-if="loading" class="pen-muted">正在加载…</text>
+   <view v-if="code==='A11'" class="pen-glass">
+    <text class="pen-label">先决定你想做什么</text><text>不用先关联艺人档案或项目，可以先看公开招募。准备好投递时，再制作演出名片。</text>
+    <button class="pen-secondary" @tap="go('A13')">先看公开招募</button>
+    <button class="pen-primary" @tap="go(draft?.resume||'A12')">{{draft?'继续填写名片':'制作我的名片'}}</button>
+   </view>
+   <view v-if="step && loaded" class="pen-glass">
+    <text class="pen-label">第 {{index+1}} 步 / 共 5 步</text><progress :percent="(index+1)*20" activeColor="#0066cc"/>
+    <text class="pen-muted">{{step[4]}}</text>
+    <template v-if="index===4"><view v-for="row in steps.slice(0,4)" :key="row[1]" class="pen-field">
+     <text>{{row[2]}}：{{values[row[1]]||'未填写'}}</text><button class="pen-secondary pen-small" @tap="go(row[0])">修改</button>
+    </view></template>
+    <view v-else class="pen-field">
+     <text class="pen-label">{{step[2]}}</text>
+     <view v-if="step[1]==='format'" class="pen-actions"><button v-for="option in formats" :key="option" class="pen-secondary" :aria-pressed="values.format===option" @tap="update('format',option)">{{values.format===option?'已选 · ':''}}{{option}}</button></view>
+     <input v-else class="pen-input" :placeholder="step[3]" :value="values[step[1]]||''" :maxlength="step[1]==='work_url'?2083:128" @input="update(step[1],$event.detail.value)"/>
+    </view>
+    <text v-if="fieldError" class="pen-error" role="alert">{{fieldError}}</text>
+    <text class="pen-muted">草稿自动保存到此设备，仅自己可查看。</text>
+    <view class="pen-actions"><button class="pen-secondary" @tap="go(steps[index-1]?.[0]||'A11')">{{index?'上一步':'返回'}}</button>
+     <button v-if="index===3" class="pen-secondary" @tap="next(true)">跳过，先完成名片</button>
+     <button class="pen-primary" :disabled="busy" @tap="next(false)">{{index===4?'保存名片，去找机会':'下一步'}}</button></view>
+   </view>
+   <view v-if="code==='A13' && loaded" class="pen-glass">
+    <text class="pen-label">正在招募</text>
+    <text>城市</text><input class="pen-input" placeholder="填写城市" v-model="filters.city"/>
+    <picker mode="date" :value="filters.date" @change="filters.date=$event.detail.value"><view class="pen-input">{{filters.date||'选择演出日期'}}</view></picker>
+    <button v-if="filters.date" class="pen-secondary pen-small" @tap="filters.date=''">清除日期</button>
+    <picker :range="['全部',...formats]" @change="filters.format=formats[Number($event.detail.value)-1]||''"><view class="pen-input">{{filters.format||'全部演出形式'}}</view></picker>
+    <button class="pen-secondary" :aria-pressed="!!filters.newcomers" @tap="filters.newcomers=!filters.newcomers">{{filters.newcomers?'已选 · ':''}}接受新人</button>
+    <text v-if="!visible.length" class="pen-muted">暂无记录</text>
+    <view v-for="row in visible" :key="row.id" class="entry-line"><text class="pen-label">{{row.title}}</text><text>{{row.host}} · {{row.city}} · {{displayTime(row.starts_at)}}</text><text>报酬：{{row.compensation||'主办方未披露'}} · 截止：{{displayTime(row.deadline_at)}}</text><button class="pen-secondary" @tap="go('A14',row.id)">查看招募条件</button></view>
+    <view class="pen-actions"><button class="pen-secondary" @tap="go('A12')">调整我的名片</button><button class="pen-secondary" @tap="go('A16')">我的申请</button></view>
+   </view>
+   <view v-if="['A14','A15'].includes(code) && loaded && !opening" class="pen-glass"><text>请从招募列表选择一场演出。</text><button class="pen-secondary" @tap="go('A13')">返回招募列表</button></view>
+   <view v-if="code==='A14' && opening" class="pen-glass">
+    <text class="pen-label">{{opening.title}}</text>
+    <text v-for="row in openingFacts" :key="row[0]">{{row[0]}}：{{row[1]||'主办方未披露'}}</text>
+    <text selectable>公开来源：{{opening.source_url}}</text>
+    <button class="pen-secondary" @tap="go('A13')">返回招募列表</button>
+    <button v-if="mayApply" class="pen-primary" @tap="go('A15',opening.id)">{{supplement?'补充材料':'准备投递'}}</button>
+    <button v-else-if="previous" class="pen-secondary" @tap="go('A16')">查看回执</button><text v-else>招募已截止</text>
+   </view>
+   <view v-if="code==='A15' && opening && loaded" class="pen-glass">
+    <text class="pen-label">{{opening.title}}</text><text>收件方：{{opening.host}}。联系人电话、身份证明和未选作品不会发送。</text>
+    <button v-if="!record" class="pen-primary" @tap="go('A12')">先完成艺人名片</button>
+    <button v-else-if="!mayApply" class="pen-secondary" @tap="go('A16')">查看申请状态</button>
+    <template v-else>
+     <text>{{record.card.name}} · {{record.card.city}} · {{record.card.format}}</text>
+     <text v-if="previous?.note">主办方反馈：{{previous.note}}</text>
+     <text>可演时段</text><input class="pen-input" v-model="form.available" :maxlength="128" placeholder="填写可演时段"/>
+     <text>适配理由</text><textarea class="pen-input" v-model="form.reason" :maxlength="500" placeholder="说明你能为本场演出提供什么"/>
+     <button v-if="record.card.work_url" class="pen-secondary" :aria-pressed="form.share_work" @tap="form.share_work=!form.share_work">{{form.share_work?'已选 · ':''}}附上名片中的作品链接</button>
+     <text v-if="opening.work_required">本场需要作品链接。</text>
+     <button class="pen-secondary" :aria-pressed="form.consent" @tap="form.consent=!form.consent">{{form.consent?'已选 · ':''}}同意所选资料仅用于本场选角</button>
+     <button class="pen-secondary" @tap="go('A12')">返回修改名片</button><button class="pen-primary" :disabled="busy" @tap="send">确认发送 · 查看回执</button>
+    </template>
+   </view>
+   <view v-if="code==='A16' && loaded" class="pen-glass">
+    <text class="pen-label">我的申请</text><text v-if="!applications.length" class="pen-muted">暂无记录</text>
+    <view v-for="row in applications" :key="row.id" class="entry-line"><text class="pen-label">{{row.title}}</text>
+     <text>{{statusText[row.status]}} · 申请编号 {{row.id}} · {{displayTime(row.sent_at)}} · 名片版本 {{row.card_revision}}</text>
+     <text v-if="row.note">{{row.note}}</text><text v-if="row.supplement_until">补件期限：{{displayTime(row.supplement_until)}}</text>
+     <button v-if="row.status==='delivered'" class="pen-secondary" :disabled="busy" @tap="withdraw(row)">撤回未处理申请</button>
+     <button v-if="row.status==='needs_more'&&Date.parse(row.supplement_until)>Date.now()" class="pen-secondary" @tap="go('A15',row.opening_id)">补充材料</button>
+    </view>
+    <button class="pen-primary" @tap="go('A13')">继续找机会</button><button class="pen-secondary" @tap="go('A02')">查看正式邀请</button>
+   </view>
+  </template>
+ </view>
+</template>
+<script setup lang="uts">
+import {computed,onMounted,ref} from 'vue'
+import {pagePath,request,session} from '../services/request.js'
+import design from '../pen/artistEntry.json'
+import {applyPayload,cardPayload,cardValue,displayTime,entryRequestKey,filterOpenings,formats,statusText,steps} from '../services/artistEntry.js'
+const props=defineProps({code:{type:String,required:true},openingId:{type:Number,default:0}}),code=props.code,node=design.mobile[code],s=session()
+const allowed=!!s.token&&s.user?.group_code==='Artist',scope='ruiyin:artist-entry:'+s.user?.id+':'+s.tenant?.id
+const draft=ref<any>(uni.getStorageSync(scope)||null),record=ref<any>(null),opening=ref<any>(null),applications=ref<any[]>([]),rows=ref<any[]>([])
+const filters=ref<any>({}),form=ref<any>({available:'',reason:'',share_work:false,consent:false})
+const index=steps.findIndex(row=>row[0]===code),step=steps[index]
+const values=computed(()=>draft.value||record.value?.card||{}),visible=computed(()=>filterOpenings(rows.value,filters.value))
+const previous=computed(()=>applications.value.find(row=>row.opening_id===props.openingId))
+const supplement=computed(()=>previous.value?.status==='needs_more'&&Date.parse(previous.value?.supplement_until)>Date.now())
+const mayApply=computed(()=>(!previous.value&&opening.value?.open)||supplement.value)
+const openingFacts=computed(()=>{const row=opening.value;return row?[
+ ['主办方',row.host],['城市与场地',row.city+' · '+(row.venue||'场地待确认')],['演出日期',displayTime(row.starts_at)],
+ ['投递截止',displayTime(row.deadline_at)],['演出形式',row.formats.join('、')],['演出时长',row.duration_min?row.duration_min+' 分钟':'待确认'],
+ ['报酬／结算',row.compensation],['交通／住宿',row.logistics],['硬性要求',row.requirements],['加分项',row.bonus]]:[]})
+const error=ref(''),fieldError=ref(''),loading=ref(false),loaded=ref(false),busy=ref(false)
+let attempt:any=null
+function go(target,id=0){if(!allowed||busy.value)return;uni.redirectTo({url:pagePath(target)+(id?'?opening='+id:'')})}
+function saveDraft(value){draft.value=value;if(value)uni.setStorageSync(scope,value);else uni.removeStorageSync(scope)}
+function update(key,value){saveDraft({...values.value,[key]:value,resume:code});fieldError.value=''}
+async function load(){
+ if(!allowed||code==='A11'||loading.value)return
+ loading.value=true;error.value=''
+ try{const id=props.openingId,detail=(code==='A14'||code==='A15')&&id
+  const [card,result,mine]=await Promise.all([
+   step||code==='A15'?request('/artist-entry/card'):null,
+   code==='A13'?request('/artist-entry/openings'):detail?request('/artist-entry/openings/'+id):null,
+   detail||code==='A16'?request('/artist-entry/applications'):null,
+  ])
+  record.value=card;if(code==='A13')rows.value=result||[];else opening.value=result
+  applications.value=mine||[];loaded.value=true
+ }catch(e){error.value=e instanceof Error?e.message:'加载失败，请重试'}finally{loading.value=false}
+}
+async function write(path,body){
+ if(busy.value)return false
+ const signature=JSON.stringify([path,body])
+ if(attempt?.signature!==signature)attempt={signature,key:entryRequestKey()}
+ busy.value=true;error.value=''
+ try{await request('/artist-entry/'+path,'POST',{...body,request_key:attempt.key});attempt=null;return true}
+ catch(e){error.value=e instanceof Error?e.message:'保存失败，请重试';return false}
+ finally{busy.value=false}
+}
+async function next(skip){
+ try{if(index<4){const key=step[1],following=steps[index+1][0],value=cardValue(key,skip?'':values.value[key])
+    saveDraft({...values.value,[key]:value,resume:following});go(following);return}
+  if(await write('card',{card:cardPayload(values.value),revision:record.value?.revision??null})){saveDraft(null);go('A13')}
+ }catch(e){fieldError.value=e instanceof Error?e.message:'请检查名片资料'}
+}
+async function send(){if(!mayApply.value)return
+ try{if(await write('openings/'+props.openingId+'/apply',applyPayload(record.value,form.value)))go('A16')}
+ catch(e){error.value=e instanceof Error?e.message:'请检查申请资料'}
+}
+async function withdraw(row){
+ if(await write('openings/'+row.opening_id+'/applications/'+row.id,{action:'withdrawn',revision:row.revision}))await load()
+}
+onMounted(load)
+</script>
+<style>
+.entry-mobile{display:flex;flex-direction:column;gap:12px;padding:16px 16px 32px}
+.entry-mobile .pen-glass,.entry-line{display:flex;flex-direction:column;gap:10px}
+.entry-line{border-top:1px solid #cbd8e9;padding-block:10px}.entry-mobile button{margin:0}
+</style>

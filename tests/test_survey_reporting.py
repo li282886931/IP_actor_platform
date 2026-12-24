@@ -186,7 +186,7 @@ def test_reporting_owner_tenant_and_submission_scope(reporting):
             assert client.get(url, headers=ids[account][0]).status_code == 403
     from app.models import Tenant, TenantMember, User
     with sessions() as db:
-        db.query(User).filter_by(account="brand_user").one().group_code = "B"
+        db.query(User).filter_by(account="brand_user").one().group_code = "Organizer"
         tenant = Tenant(name="Other reporting", status="active")
         db.add(tenant)
         db.flush()

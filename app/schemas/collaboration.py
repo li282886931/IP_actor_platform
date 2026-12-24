@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import date, datetime
 from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
@@ -60,11 +60,21 @@ class BrandDemand(Proof):
     budget: float | None = Field(default=None, ge=0, allow_inf_nan=False)
 
 
+class RightDeliverable(StrictModel):
+    name: str = Field(min_length=1, max_length=120)
+    placement: str = Field(default="", max_length=200)
+    quantity: int = Field(gt=0)
+    frequency: int = Field(gt=0)
+    delivery_date: date
+
+
 class Rights(Proof):
     deliverables: str = Field(min_length=1)
     due_date: str = Field(min_length=1)
     acceptance: str = Field(min_length=1)
     amount: float | None = Field(default=None, ge=0, allow_inf_nan=False)
+    rights_type: Literal["冠名", "现场", "内容", "门票"] | None = None
+    checklist: list[RightDeliverable] = Field(default_factory=list, max_length=30)
 
 
 class Supplement(Proof):
@@ -152,7 +162,7 @@ class Focus(StrictModel):
 
 
 class Favorite(StrictModel):
-    target_type: Literal["artist", "city", "show"]
+    target_type: Literal["artist", "city", "show", "project"]
     target_id: str = Field(min_length=1, max_length=128)
 
 

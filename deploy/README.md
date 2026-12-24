@@ -58,10 +58,14 @@ MySQL 默认 8.0，与项目现有数据库版本保持一致，使用 utf8mb4�
 
 `public-collection-worker` 单实例运行，等待后端完成 MySQL 初始化。已配置的百度搜索可按项目城市、场馆和演出日期定期查找 `gov.cn` 公告，为演唱会分析提供待核验来源。未找到公告不能排除临时安排；候选公告也不能直接判断冲突。
 
-艺人库须先配置可追溯的榜单。在挂载存储中放置榜单 JSON，设置 `ARTIST_RANKING_SNAPSHOT` 为容器内路径（例如 `/app/storage/artist-rankings/current.json`），并将 `ARTIST_PUBLIC_SEARCH_CREDENTIAL_REF` 设置为已有百度凭据引用名。文件由榜单数据源定期生成，通过原子替换更新；项目尚未自带榜单提供方。
+艺人库须先配置可追溯的兜底名单。在挂载存储中放置榜单 JSON，设置 `ARTIST_RANKING_SNAPSHOT` 为容器内路径，并将 `ARTIST_PUBLIC_SEARCH_CREDENTIAL_REF` 设置为已有百度凭据引用名。
+
+可在采集 worker 配置 `ARTIST_CHART_SEED`（保留的基准名单）、`ARTIST_CHART_IDENTITIES`（平台 ID 到名称、Wikidata 标识和分类的映射）和 `ARTIST_CHART_CACHE`（可写挂载内的生成文件）。同时启用三项后，worker 每七天重读 Kworb 的公开 Spotify 月听众榜并重算动态席位，周期由 `ARTIST_CHART_REFRESH_DAYS` 设置。榜单页面不完整、分类席位不足或身份冲突时保留最近成功导入的名单，资料搜索仍继续。榜外或身份库未确认的条目不自动入库；身份库需定期扩充。搜索来源以 `last_seen_at` 记录最近一次重新查到该链接的时间，正文不变时保留原采集时间。
 
 - 顶层字段：`as_of`（YYYY-MM-DD）、`sources`、`entries`。来源按 `solo`、`band`、`group` 提供 `url`（HTTPS）和 `methodology`（覆盖范围与排名口径）。
+- 原需求的采集目标为个人艺人 1000 位、乐队 500 支、组合 200 个。实际名单可分批接入；只采集有出处的对象，不为补齐目标录入空条目。
 - 每条入榜记录提供 `key`（稳定唯一 ID）、`kind`、`name` 和连续的 `rank`；现有艺人重名须显式指定 `artist_id`。三类上限分别为 1000、500、200。只导入来源能支持的名次；下一份快照应包含仍需保留的全部榜单成员。
+- 混用公开歌曲榜、奖项或演出阵容时，每个条目可加 `evidence`，用 `url`、`methodology`、`period` 和 `signal` 记录该条目的出处、口径、时段和入选依据。此时 `rank` 只表示分类采集顺位；原榜没有名次的来源不得补造名次。艺人库的定时任务读取配置的快照，不自动发现新榜单。
 - 默认每天最多执行 30 次艺人搜索，参考刷新间隔 60 天。首轮 1700 个对象至少需 57 天，搜索失败或额度不足会延长时间；其他项目采集也可能消耗同一凭据额度。
 - 正文仅使用公开来源摘要，按艺人及原始链接去重，保留每人最近最多 50 条来源。保留发布日期、采集时间和待核验状态；资料不足不会自动填写粉丝、销量或风险评分。
 
@@ -119,6 +123,16 @@ docker compose --env-file deployment.env up -d --build backend
 容器，再在当前空间注册连接器、执行连接测试并由管理员启用。
 
 实时来源还需配置空间、项目、角色、只读工具和 endpoint，并配置项目职责授权。环境变量不会自动创建来源记录或代表第三方已接通。`contract_required`、`adapter_required` 和 `runner_required` 目录项不会因为填写任意密钥而变为可测试或可启用。
+
+Harness 语音可在连接器配置文件中显式设置 `HARNESS_AUDIO_PROVIDER=siliconflow`，
+复用后端已有的 `SILICONFLOW_API_KEY`，默认直接读取音频的模型为
+`Qwen/Qwen3-Omni-30B-A3B-Instruct`。`HARNESS_AUDIO_MODEL` 和
+`HARNESS_AUDIO_API_KEY` 可分别覆盖音频模型和该服务的凭据。问答文字仍由
+`SILICONFLOW_MODEL` 等原有配置决定。已有 DashScope 用户可选择
+`dashscope`，需要纯语音转写时可选择 `asr`；两者都须显式设置才能覆盖示例文件中的选择。
+未设置供应商时，有旧版音频密钥或 DashScope 密钥则使用 DashScope，否则使用硅基流动直读。
+硅基流动接收 MP3 和 WAV；WebM、OGG、M4A 由后端用 FFmpeg 转为 MP3。
+Docker 后端镜像包含 FFmpeg；直接启动 Python 时需在后端机器的 PATH 中安装 FFmpeg。
 
 ## 和风天气
 

@@ -13,7 +13,7 @@ export default function DecisionReview({ facts = [], evidences = [], risks = [],
   return (
     <section className="panel decision-review">
       <div className="panel-heading">
-        <div><h3>B 端决策核验</h3><p>先核实来源，再形成决策；外部采集及 AI 建议均需人工核验。</p></div>
+        <div><h3>主办方决策核验</h3><p>先核实来源，再形成决策；外部采集及 AI 建议均需人工核验。</p></div>
         <div className="decision-role-switch" aria-label="决策视角">
           {Object.keys(priorities).map((item) => (
             <button className="button button-secondary" type="button" aria-pressed={role === item}

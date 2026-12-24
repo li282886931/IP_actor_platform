@@ -98,6 +98,79 @@ def test_incremental_share_excludes_counterfactual_and_unverified_or_unprofitabl
     assert result["operating_increment"] == 181000
 
 
+def test_brand_split_keeps_actual_sales_independent_of_exposure():
+    from app.schemas.decision_platform import Sponsorship
+    from app.services.decision_platform import calculate_sponsorship
+
+    data = dict(cash_investment=80, in_kind_investment=20, onsite_exposures=1000,
+                onsite_cpm=50, media_exposures=1000, media_cpm=50,
+                rights_value=50, actual_sales_profit=200)
+    def calculate(**extras):
+        return calculate_sponsorship(Sponsorship.model_validate({**data, **extras}).model_dump())
+    no_source = calculate()
+    assert no_source["total_value"] is None and no_source["roi"] is None
+    sourced = calculate(valuation_source="合同及授权统计")
+    assert sourced["total_value"] == 150 and sourced["roi"] == .5
+    assert sourced["sales_roi"] is None
+    assert calculate(valuation_source="合同及授权统计", sales_source="授权结算报表",
+                     attribution_period="2026-12，按核销归因", evidence_ids=[1])["sales_roi"] is None
+
+
+@pytest.mark.parametrize("investment", [{"investment": 100},
+    {"cash_investment": 80, "in_kind_investment": 20, "valuation_source": "合同"}])
+def test_sales_roi_requires_source_attribution_and_verified_project_evidence(collaboration, investment):
+    from app.models import Evidence, OperatingRecord, Project
+
+    call, sessions, project, grant = api(collaboration)
+    assert grant("brand_user").status_code == 200
+    with sessions() as db:
+        other = db.query(Project).filter(Project.id != project).first()
+        proofs = [Evidence(project_id=pid, name="销售证明", file_url="https://example.test/sales",
+                           status=status) for pid, status in
+                  [(project, "verified"), (project, "pending"), (other.id, "verified")]]
+        db.add_all(proofs)
+        db.commit()
+        verified, pending, foreign = [e.id for e in proofs]
+
+    def save(key, **fields):
+        response = call("post", "/decision/records", {"request_key": key, "kind": "sponsorship",
+            "project_id": project, "record_key": key, "title": key, "payload": {
+                **investment, "actual_sales_profit": 200, **fields}}, account="brand_user")
+        assert response.status_code == 200, response.text
+        row = response.json()["data"]
+        assert row["result"]["sales_roi"] is None
+        return row
+
+    def review(row, key, evidence):
+        return call("post", f'/decision/records/{row["id"]}/verify', {
+            "request_key": key, "evidence_ids": evidence, "note": "核对授权结算单"}, account="brand_user")
+
+    missing_source = save("missing-source", attribution_period="12 月")
+    missing_period = save("missing-period", sales_source="授权结算单")
+    for row in [missing_source, missing_period]:
+        checked = review(row, row["title"] + "-checked", [verified])
+        assert checked.status_code == 200
+        assert checked.json()["data"]["result"]["sales_roi"] is None
+    complete = save("complete-sales", sales_source="授权结算单", attribution_period="12 月，按核销归因",
+                    actual_sales_profit=0)
+    for key, ids in [("missing-proof", []), ("pending-proof", [pending]), ("foreign-proof", [foreign])]:
+        assert review(complete, key, ids).status_code == 422
+    checked = review(complete, "verified-sales", [verified])
+    assert checked.status_code == 200, checked.text
+    assert checked.json()["data"]["payload"]["evidence_ids"] == [verified]
+    assert checked.json()["data"]["result"]["sales_roi"] == -1
+
+    with sessions() as db:
+        legacy = db.get(OperatingRecord, missing_source["id"])
+        legacy.result = {**legacy.result, "sales_roi": 1}
+        db.get(Evidence, verified).status = "pending"
+        db.commit()
+    workspace = call("get", "/decision/workspace", account="brand_user").json()["data"]
+    assert all(r["result"]["sales_roi"] is None for r in workspace["records"] if r["kind"] == "sponsorship")
+    with sessions() as db:
+        assert db.get(OperatingRecord, missing_source["id"]).result["sales_roi"] == 1
+
+
 def test_dated_irr_and_sponsorship_use_real_inputs():
     from app.services.decision_platform import calculate_investment, calculate_sponsorship
     cashflows = [{"date": "2025-01-01", "amount": -10000}, {"date": "2026-01-01", "amount": 11000}]
@@ -195,11 +268,14 @@ def test_record_revision_evidence_and_missing_metrics(collaboration):
     call, _, project, grant = api(collaboration)
     grant("brand_user")
     body = {"request_key": "sponsor", "kind": "sponsorship", "project_id": project,
-            "record_key": "sponsor", "title": "权益测算", "payload": {"investment": 1000}}
+            "record_key": "sponsor", "title": "权益测算", "payload": {"investment": 1000,
+                "settlement_recommendation": "补交", "review_summary": "等待补交现场照片"}}
     row = call("post", "/decision/records", body, account="brand_user")
     assert row.status_code == 200, row.text
     row = row.json()["data"]
     assert row["result"]["roi"] is None
+    assert row["payload"]["settlement_recommendation"] == "补交"
+    assert row["payload"]["review_summary"] == "等待补交现场照片"
     body["request_key"] = "stale"
     body["revision"] = row["revision"] + 1
     assert call("post", "/decision/records", body, account="brand_user").status_code == 409

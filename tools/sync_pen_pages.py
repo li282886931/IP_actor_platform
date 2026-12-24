@@ -1,5 +1,6 @@
 """Generate route metadata from the unique pen source; never copy sample data."""
 import hashlib
+import argparse
 import json
 import re
 from pathlib import Path
@@ -49,6 +50,10 @@ def build_manifest():
 
 
 def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--preserve-pages', action='store_true',
+                        help='Update metadata and add missing routes without replacing specialized wrappers.')
+    args = parser.parse_args()
     manifest=build_manifest()
     for path in [ROOT/'starhub-web/src/pen/manifest.json', ROOT/'ip_actor_uniapp_x/pen/manifest.json']:
         path.parent.mkdir(parents=True,exist_ok=True)
@@ -56,20 +61,43 @@ def main():
         if path.parent.parent.name=='ip_actor_uniapp_x':
             path.with_suffix('.js').write_text('export default '+json.dumps(manifest,ensure_ascii=False)+'\n')
     mobile=ROOT/'ip_actor_uniapp_x'
+    if args.preserve_pages:
+        pages_file = mobile / 'pages.json'
+        config = json.loads(pages_file.read_text())
+        indexed = {row['path']: row for row in config['pages']}
+        for entry in manifest['mobile']:
+            route = 'pages/' + entry['path'] + '/index'
+            if route in indexed:
+                indexed[route]['style']['navigationBarTitleText'] = entry['title']
+                continue
+            if entry['code'] != 'B41' or not (mobile / (route + '.uvue')).is_file():
+                raise ValueError(f'Missing route wrapper: {route}')
+            config['pages'].append({'path': route, 'style': {'navigationBarTitleText': entry['title']}})
+        pages_file.write_text(json.dumps(config, ensure_ascii=False, indent=2) + '\n')
+        return
     pages=[]
     for entry in manifest['mobile']:
         code=entry['path']
         path=mobile/'pages'/code/'index.uvue'
         path.parent.mkdir(parents=True,exist_ok=True)
-        path.write_text('<template>\n  <PenPage code="'+entry['code']+'" />\n</template>\n'
-                        '<script setup lang="uts">\nimport PenPage from "../../components/PenPage.uvue"\n</script>\n')
-        pages.append({'path':'pages/'+code+'/index','style':{'navigationBarTitleText':entry['title']}})
+        name='RecruitmentBoard' if entry['code']=='B41' else 'InvestorEntry' if entry['role']=='I' else 'PenPage'
+        prop='' if name=='RecruitmentBoard' else f' code="{entry["code"]}"'
+        path.write_text(f'<template>\n  <{name}{prop} />\n</template>\n'
+                        f'<script setup lang="uts">\nimport {name} from "../../components/{name}.uvue"\n</script>\n')
+        style={'navigationBarTitleText':entry['title']}
+        if entry['role']=='A':
+            style['navigationStyle']='custom'
+        pages.append({'path':'pages/'+code+'/index','style':style})
     # Login first is deliberate: authenticated sessions immediately resume their role.
     pages.sort(key=lambda p: 0 if p['path']=='pages/x00/index' else 1)
     pages.append({'path':'pages/chat/index','style':{'navigationStyle':'custom','navigationBarTitleText':'对话问答','disableScroll':True}})
+    pages.append({'path':'pages/share/index','style':{'navigationBarTitleText':'分享锐音场','enableShareAppMessage':True,'enableShareTimeline':True}})
+    pages.append({'path':'pages/preferences/index','style':{'navigationBarTitleText':'个人关注'}})
     (mobile/'pages.json').write_text(json.dumps({'pages':pages,'globalStyle':{
         'navigationBarTextStyle':'black','navigationBarBackgroundColor':'#EAF1FC',
         'backgroundColor':'#EAF1FC','enableUcssReset':False}},ensure_ascii=False,indent=2)+'\n')
+    from sync_artist_entry import main as sync_artist_entry
+    sync_artist_entry(manifest)
     print('pen routes:',len(manifest['web']),'Web /',len(manifest['mobile']),'uni-app x')
 
 

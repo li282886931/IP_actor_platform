@@ -1,20 +1,21 @@
-<template><DataAssistant :key="projectId" :project-id="projectId" @close="close" @apply="apply" /></template>
+<template><DataAssistant :key="projectId" :project-id="projectId" @project="switchProject" @close="close" @apply="apply" /></template>
 <script setup lang="uts">
 import { ref } from 'vue'
 import { onLoad } from '@dcloudio/uni-app'
 import DataAssistant from '../../components/DataAssistant.uvue'
-import { session, pagePath, readDraft, saveDraft, setProject } from '../../services/request.js'
+import { session, pagePath, readDraft, saveDraft, setProject, selectProjectDraft } from '../../services/request.js'
 import { runtime } from '../../services/platform.js'
 import { rolePrefix, canVisit } from '../../services/domain.js'
 import manifest from '../../pen/manifest.js'
 const projectId=ref(0),returnCode=ref('')
+function switchProject(project){if(Number.isSafeInteger(project?.id) && project.id>0){selectProjectDraft(project);projectId.value=project.id}}
 onLoad((options:any)=>{const id=Number(options?.project_id);projectId.value=Number.isSafeInteger(id) && id>0?id:0;const target=String(options?.return_code || '').replace(/D$|F\d+$|V\d+$/,'');if(canVisit(manifest.mobile.find(p=>p.code===target),session().user))returnCode.value=target;if(!session().token)uni.reLaunch({url:'/pages/x00/index'})})
 function close(){const s=session(),prefix=rolePrefix[s.user?.can_manage_users?'Admin':s.user?.group_code] || 'C';uni.reLaunch({url:pagePath(returnCode.value || (prefix==='AD'?'AD04':prefix+'01'))})}
 function apply(target, patch){
-  if(!projectId.value || session().user?.group_code!=='B')return
+  if(!projectId.value || session().user?.group_code!=='Organizer')return
   const kind=target==='finance'?'finance-'+projectId.value:'intent'
-  saveDraft({...readDraft(runtime,kind),...patch},runtime,kind)
   setProject(projectId.value)
+  saveDraft({...readDraft(runtime,kind),...patch},runtime,kind)
   uni.reLaunch({url:pagePath(target==='finance'?'B02c':'B02')})
 }
 </script>

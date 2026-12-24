@@ -65,9 +65,10 @@ def test_docker_context_keeps_shared_domain_and_runtime_report_templates():
 
     web = (ROOT / "Dockerfile.web").read_text()
     workdir = PurePosixPath(next(line.split()[1] for line in web.splitlines() if line.startswith("WORKDIR ")))
-    shared = "ip_actor_uniapp_x/services/domain.js"
-    assert (ROOT / shared).is_file()
-    assert f"COPY {shared} ../{shared}" in web
+    for folder, sample in (("services", "domain.js"), ("pen", "brandLayout.json"), ("static", "icons/activity-speaker.svg")):
+        shared = f"ip_actor_uniapp_x/{folder}"
+        assert (ROOT / shared / sample).is_file()
+        assert f"COPY {shared}/ ../{shared}/" in web
     assert f"COPY --from=build {workdir / 'dist'}" in web
     ignore = (ROOT / ".dockerignore").read_text()
     for extension in ("docx", "xlsx"):

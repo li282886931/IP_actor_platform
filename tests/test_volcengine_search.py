@@ -245,7 +245,7 @@ def test_new_search_rejects_user_without_project_management(execution_api, monke
     source = create_source(client, project, 'volcengine_search', scope_config={'model': 'enabled-model'})
     job = create_job(client, project, source)
     with sessions() as db:
-        user = db.query(User).filter_by(group_code='C').first()
+        user = db.query(User).filter_by(group_code='Audience').first()
         token = create_session_token(user.id, project['tenant_id'])
     monkeypatch.setattr(live_reads, 'request_json', lambda *a, **k: pytest.fail('network'))
     response = client.post(f"/external-data/jobs/{job['id']}/run", headers={'Authorization': 'Bearer ' + token})

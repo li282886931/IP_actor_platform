@@ -9,8 +9,9 @@ COPY deploy/normalize-npm-lock.cjs /tmp/normalize-npm-lock.cjs
 RUN node /tmp/normalize-npm-lock.cjs package-lock.json "${NPM_REGISTRY}" \
     && npm ci --no-audit --no-fund
 COPY starhub-web ./
-COPY ip_actor_uniapp_x/services/domain.js ../ip_actor_uniapp_x/services/domain.js
-COPY ip_actor_uniapp_x/services/harness.js ../ip_actor_uniapp_x/services/harness.js
+COPY ip_actor_uniapp_x/services/ ../ip_actor_uniapp_x/services/
+COPY ip_actor_uniapp_x/pen/ ../ip_actor_uniapp_x/pen/
+COPY ip_actor_uniapp_x/static/ ../ip_actor_uniapp_x/static/
 ARG VITE_API_BASE_URL=/api
 ENV VITE_API_BASE_URL=${VITE_API_BASE_URL}
 RUN npm run build

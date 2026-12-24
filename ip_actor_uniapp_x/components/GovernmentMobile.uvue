@@ -1,0 +1,66 @@
+<template>
+ <view class="gov-mobile" :data-pen-code="code" :data-pen-node="board.id">
+  <view class="gm-toolbar"><text>政府／文旅</text><button @tap="emit('account')">切换空间</button><button @tap="leave">退出</button></view>
+  <view class="gm-head"><text>政府／文旅 · 项目授权视图</text><text class="gm-title">{{heading}}</text><text>{{base==='G03'?'保留草稿，失败可直接重试':'仅展示当前角色获授权的项目资料'}}</text><picker v-if="m.projects.length>1" :range="m.projects" range-key="name" @change="choose(m.projects[Number($event.detail.value)].id)"><text>{{m.p?.name}} ▾</text></picker></view>
+  <text v-if="loading">正在加载…</text><view v-else-if="loadError">{{loadError}}<button @tap="load">重试</button></view>
+  <template v-else><view v-for="(f,i) in board.frames" :class="{picks:f.name==='获取结果与来源','gm-steps-panel':f.name==='八步项目导航','gm-metric-panel':['城市项目','待补材料','实际消费'].includes(f.name)}" :key="f.id" :data-node="f.id" class="gm-panel" :style="{height:f.h+'px',marginTop:gap(i)+'px'}">
+   <view v-if="f.name==='八步项目导航'" class="gm-steps"><button v-for="(s,j) in flowLabels" :key="j" :class="{active:j+1===stage}" @tap="go(roleTargets[j],j+1)">{{j+1}} {{s[0]}}<text>{{s[1]}}</text></button></view>
+   <template v-else-if="f.name==='首次使用三步'"><button @tap="guide=!guide">三步操作指引 {{guide?'收起':'展开'}}</button><text v-if="guide">① 选择城市与项目　② 勾选需求　③ 核对来源</text></template>
+   <template v-else-if="f.name==='获取结果与来源'"><view class="gm-goals"><button v-for="g in Object.keys(goals)" :key="g" @tap="toggle(g)">{{selected.includes(g)?'✓ ':''}}{{g}}</button></view><text class="gm-label">根据选择获取的资料</text><button v-for="g in selected" :key="g" @tap="go(goals[g])">{{g}} · {{g==='安全材料'?m.rows[0][1]:g==='资产盘活'?m.asset?.title||empty:m.spend}}</button></template>
+   <template v-else><text class="gm-label">{{f.name==='票务核心页入口'?'政府／文旅专属视图 · 按项目授权查看':f.name==='成功回执'&&!sent.length?'处理回执':f.name}}</text>
+   <template v-if="f.name==='本角色下一步'"><text>{{m.p?.name||empty}}</text><button @tap="go('G07')">城市项目指引</button><button @tap="go('G02')">查看详情与材料</button></template>
+   <text v-else-if="['城市项目','待补材料','实际消费'].includes(f.name)" class="gm-metric">{{f.name==='城市项目'?m.projects.length:f.name==='待补材料'?m.pending:m.spend}}</text>
+   <text v-else-if="mat(f.name)">{{mat(f.name)[1]}} · {{mat(f.name)[2]}}</text>
+   <text v-else-if="f.name==='访问边界'">平台记录不代替法定审批。</text>
+   <template v-else-if="f.name==='角色表单'"><template v-if="m.p"><text>待补材料 *</text><textarea :value="form.materials" @input="edit('materials',$event.detail.value)"/><text>截止日期</text><picker mode="date" @change="edit('due_date',$event.detail.value)"><view>{{form.due_date||'请选择日期'}}</view></picker><text>接收角色 · 主办方</text><picker :range="members" range-key="name" @change="edit('recipient',members[Number($event.detail.value)].id)"><view>{{members.find(r=>r.id===form.recipient)?.name||'请选择处理人'}}</view></picker><text>说明</text><textarea :value="form.note" @input="edit('note',$event.detail.value)"/></template><text v-else>{{empty}}</text></template>
+   <text v-else-if="f.name==='提交提示'">仅执行本次事项，不自动改变审批状态。</text>
+   <template v-else-if="f.name==='成功回执'"><text v-if="!sent.length">{{empty}}</text><text v-for="r in sent" :key="r.id">{{r.title}} · {{stateName(r.status)}} · {{r.payload?.due_date}}</text></template>
+   <text v-else-if="f.name==='下一步'">查看协作回复和材料，不跳过核验。</text>
+   <template v-else-if="f.name==='参数与材料'"><template v-if="m.p"><label v-for="field in assetFields" :key="field[0]">{{field[1]}}<input :type="field[2]==='number'?'digit':'text'" :value="form[field[0]]" @input="edit(field[0],$event.detail.value)"/></label></template><text v-else>{{empty}}</text></template>
+   <text v-else-if="f.name==='核验说明'">容量与档期需场馆确认。最近登记：{{m.asset?.title||empty}}</text>
+   <template v-else-if="f.name==='当前步骤所需资料'"><text v-for="r in base==='G08'?m.siteInputs:m.impactInputs" :key="r[0]">{{r[0]}}　{{r[1]}}</text></template>
+   <template v-else-if="f.name==='数据结果与处理动作'"><text v-for="r in base==='G08'?m.siteResults:m.impactResults" :key="r[0]">{{r[0]}} · {{r[1]}} · {{r[2]}}</text><button v-if="base==='G09'&&m.p" @tap="editing=!editing">{{editing?'收起':'登记实际成效'}}</button><template v-if="editing"><label v-for="field in impactFields" :key="field[0]">{{field[1]}}<input :value="form[field[0]]" @input="edit(field[0],$event.detail.value)"/></label><button :disabled="busy" @tap="submit">保存成效记录</button></template></template>
+   <template v-else-if="f.name==='阻塞条件与下一步'"><text>{{base==='G08'?'项目匹配不等于政府审批通过。':'缺真实消费来源与政策口径，结果待评估。'}}</text><input v-if="m.p" placeholder="待核验说明" :value="form.memo" @input="edit('memo',$event.detail.value)"/></template>
+   </template></view>
+   <text v-if="message" role="status">{{message}}</text><view class="gm-actions"><button @tap="go('G01')">返回首页</button><button v-if="m.p&&['G03','G06'].includes(base)" :disabled="busy" @tap="submit">{{base==='G03'?'发送补件要求':'保存资产记录'}}</button><button v-if="m.p&&['G08','G09'].includes(base)" @tap="saveDraft">保存草稿</button><button v-if="base!=='G03'" @tap="go(next[base])">{{base==='G02'?'提出补件':'查看关联页面'}}</button><button v-else @tap="go('G04')">查看发送回执</button></view>
+  </template><button class="gm-assistant" @tap="drawer=true">数据助手</button><DataAssistant v-if="drawer" :project-id="m.p?.id||0" @close="drawer=false"/>
+ </view>
+</template>
+<script setup lang="uts">
+import {roleFlow} from '../services/roleFlow.js'
+const {labels:flowLabels,targets:roleTargets,stage:roleStage}=roleFlow('Government','mobile')
+import {computed,ref,onMounted} from 'vue'
+import DataAssistant from './DataAssistant.uvue'
+import layout from '../pen/governmentLayout.json'
+import {governmentModel,goals,next,sendSupplement,recordBody,assetFields,impactFields} from '../services/government.js'
+import {request,session,currentProject,setProject,navigate,logout} from '../services/request.js'
+const props=defineProps({code:{type:String,required:true}}),code=props.code,base=code==='G09D'?'G09':code,board=layout.mobile[code],emit=defineEmits(['account']),empty='暂无记录'
+const w=ref<any>({}),c=ref<any>({}),d=ref<any>({}),id=ref(currentProject()),m=computed(()=>governmentModel(w.value,c.value,d.value,id.value)),user=session().user
+const sent=computed(()=>m.value.supplements.filter(r=>r.owner_id===user?.id&&r.status!=='draft')),members=computed(()=>(c.value.members||[]).filter(r=>['Organizer','B'].includes(r.group_code)))
+const heading=computed(()=>base==='G01'?'城市文旅工作台':base==='G04'&&!sent.value.length?'补件处理回执':layout.mobile[base].title)
+const drawer=ref(code==='G09D'),guide=ref(true),editing=ref(false),selected=ref(['安全材料']),loading=ref(true),loadError=ref(''),message=ref(''),busy=ref(false),form=ref<any>({})
+const prefix='gov:'+user?.id+':'+session().tenant?.id+':',scope=computed(()=>prefix+(m.value.p?.id||0)+':'+base)
+const stage=ref(roleStage(base,uni.getStorageSync(prefix+'step')))
+function gap(i){if(!i)return 0;const f=board.frames[i-1];return Math.max(6,board.frames[i].y-f.y-f.h)}
+function mat(k){return m.value.rows.find(r=>r[0]===k)}
+function stateName(k){return ({shared:'待主办方处理',replied:'已回复',needs_more:'需补充',accepted:'已验收',withdrawn:'已撤回',declined:'已拒绝',submitted:'待验收'})[k]||'待核对'}
+function choose(value){id.value=value;setProject(value);form.value=uni.getStorageSync(scope.value)||{};message.value=''}
+function toggle(k){selected.value=selected.value.includes(k)?selected.value.filter(x=>x!==k):[...selected.value,k]}
+function edit(k,v){form.value={...form.value,[k]:v,key:null};uni.setStorageSync(scope.value,form.value)}
+function saveDraft(){uni.setStorageSync(scope.value,form.value);message.value='草稿已保存在当前设备。'}
+function go(k,step=0){if(m.value.p)setProject(m.value.p.id);uni.setStorageSync(prefix+'step',step);navigate(k)}
+function leave(){logout();uni.reLaunch({url:'/pages/x00/index'})}
+async function load(){loading.value=true;loadError.value='';try{[w.value,c.value,d.value]=await Promise.all([request('/workspaces/government'),request('/collaboration'),request('/decision/workspace')]);if(m.value.p)choose(m.value.p.id)}catch(e){loadError.value=e.message||'加载失败，请重试'}finally{loading.value=false}}
+async function submit(){if(busy.value||!m.value.p)return;busy.value=true;message.value='';try{const f=form.value,key=f.key||('gov-'+Date.now()+'-'+Math.random().toString(36).slice(2));form.value={...f,key};uni.setStorageSync(scope.value,form.value)
+ if(base==='G03'){await sendSupplement((path,body)=>request(path,'POST',body),m.value.p,f,key);uni.removeStorageSync(scope.value);form.value={};go('G04')}
+ else{const kind=base==='G06'?'asset':'impact';await request('/decision/records','POST',recordBody(kind,m.value.p,f,key));uni.removeStorageSync(scope.value);await load();message.value='记录已保存，凭证仍需核验。'}
+ }catch(e){message.value=e.message||'操作失败，请重试'}finally{busy.value=false}}
+onMounted(load)
+</script>
+<style scoped>
+.gov-mobile{min-height:100vh;background:linear-gradient(145deg,#eaf1fc,#f0edf7,#e9f4f4);color:#1d1d1f;padding:0 18px 32px;font-size:14px}.gm-toolbar,.gm-actions,.gm-goals{display:flex;align-items:center;gap:8px}.gm-toolbar{height:68px}.gm-toolbar text{flex:1}.gov-mobile button{font-size:13px;color:#15589f;margin:0;padding:4px 10px;line-height:1.6}.gm-head,.gm-panel,.gm-panel label{display:flex;flex-direction:column;gap:7px}.gm-head{box-sizing:border-box;padding:22px 4px 12px;min-height:136px}.gm-title{font-size:23px;font-weight:650}.gm-panel{box-sizing:border-box;position:relative;padding:13px 15px;border:1px solid white;border-radius:16px;background:#ffffffc9}.gm-label{font-size:16px;font-weight:650}.gm-metric{font-size:23px}.gm-steps{display:grid;grid-template-columns:repeat(4,1fr);gap:4px}.gm-steps button{font-size:11px}.gm-steps text{display:block}.gm-steps .active{background:#d9eaff}.gm-actions{flex-wrap:wrap;margin-top:18px}.gm-goals{position:absolute;bottom:calc(100% + 23px);left:0}.gm-panel input,.gm-panel textarea,.gm-panel picker{padding:6px;background:#f1f5fb;border-radius:6px;width:100%;box-sizing:border-box}.gm-panel textarea{height:60px}.gm-assistant{position:fixed;right:0;top:40%;width:30px;z-index:3}
+.gm-panel{overflow:auto;flex-shrink:0}.gm-panel.picks{overflow:visible}.gm-steps button{padding:1px 3px;min-height:0;line-height:16px}.gm-steps{grid-template-rows:repeat(2,36px)}.gm-panel.gm-steps-panel{padding:8px}.gm-panel.gm-metric-panel{padding:8px 14px}.gm-toolbar{padding-top:22px;box-sizing:border-box}
+/* #ifdef H5 */
+.gm-panel:has(.gm-label:only-child){padding:6px 14px}
+/* #endif */
+</style>

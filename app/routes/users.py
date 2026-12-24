@@ -12,7 +12,7 @@ from app.services import get_or_create_default_context
 from app.services import hash_password
 from app.services import resolve_request_context
 from app.services import serialize_user
-from app.services.auth import DEFAULT_USERS
+from app.services.auth import DEFAULT_USERS, normalize_profile_name
 from fastapi import APIRouter
 from fastapi import Depends
 from fastapi import HTTPException
@@ -28,6 +28,9 @@ MANAGEMENT_HIDDEN_ACCOUNTS = {
     item['account'] for item in DEFAULT_USERS if item['account'] != 'root'
 } | {'local_ui_host', 'b_other', 'c_other'}
 
+def serialize_managed_user(user):
+    return {**serialize_user(user), 'name': normalize_profile_name(user.name)}
+
 def validate_artist_binding(db, group_code, artist_id):
     if artist_id is None:
         return
@@ -36,10 +39,11 @@ def validate_artist_binding(db, group_code, artist_id):
     if not db.get(Artist, artist_id):
         raise HTTPException(status_code=400, detail='Artist not found')
 
-def require_binding_admin(db, authorization):
-    context = resolve_request_context(db, authorization=authorization or '')
+def require_binding_admin(db, authorization, tenant_header=None):
+    context = resolve_request_context(db, authorization=authorization or '', tenant_header=tenant_header)
     if context.user.group_code != 'root':
         raise HTTPException(status_code=403, detail='Only administrators can manage artist bindings')
+    return context
 
 
 @router.get('/user-groups')
@@ -59,18 +63,20 @@ def list_users(db: Session = Depends(get_db), include_inactive: bool = False,
         if ctx.user.group_code != 'root':
             raise HTTPException(status_code=403, detail='Administrator access required')
         users = db.query(User).filter(User.account.notin_(MANAGEMENT_HIDDEN_ACCOUNTS)).order_by(User.id)
-        return json_ok([serialize_user(user) for user in users])
+        return json_ok([serialize_managed_user(user) for user in users])
     get_or_create_default_context(db)
     users = db.query(User).filter(User.status == 'active').order_by(User.id.asc()).all()
     return json_ok([serialize_user(user) for user in users])
 
 @router.post('/users')
-def create_user(payload: UserCreateIn, db: Session = Depends(get_db), authorization: Optional[str] = Header(default=None)):
-    tenant, _ = get_or_create_default_context(db)
+def create_user(payload: UserCreateIn, db: Session = Depends(get_db), authorization: Optional[str] = Header(default=None),
+                x_tenant_id: Optional[str] = Header(default=None)):
     if payload.group_code not in {group["code"] for group in GROUPS}:
         raise HTTPException(status_code=400, detail='Invalid user group')
-    if payload.group_code == 'Artist' or payload.artist_id is not None:
-        require_binding_admin(db, authorization)
+    admin_context = None
+    if payload.group_code in {'Artist', 'root'} or payload.artist_id is not None:
+        admin_context = require_binding_admin(db, authorization, x_tenant_id)
+    tenant = admin_context.tenant if admin_context else get_or_create_default_context(db)[0]
     validate_artist_binding(db, payload.group_code, payload.artist_id)
     existing = db.query(User).filter(User.account == payload.account).first()
     if existing:
@@ -88,25 +94,29 @@ def create_user(payload: UserCreateIn, db: Session = Depends(get_db), authorizat
     if group:
         user.group_id = group.id
     db.add(user)
+    if payload.group_code == 'Artist':
+        db.flush()
+        db.add(TenantMember(tenant_id=tenant.id, user_id=user.id, role='Artist'))
     db.commit()
     db.refresh(user)
-    return json_ok(serialize_user(user))
+    return json_ok(serialize_managed_user(user))
 
 @router.patch('/users/{user_id}')
-def update_user(user_id: int, payload: UserUpdateIn, db: Session = Depends(get_db), authorization: Optional[str] = Header(default=None)):
-    tenant, _ = get_or_create_default_context(db)
+def update_user(user_id: int, payload: UserUpdateIn, db: Session = Depends(get_db),
+                authorization: Optional[str] = Header(default=None), x_tenant_id: Optional[str] = Header(default=None)):
+    ctx = resolve_request_context(db, authorization=authorization or '', tenant_header=x_tenant_id)
+    if ctx.user.group_code != 'root':
+        raise HTTPException(status_code=403, detail='Administrator access required')
+    tenant = ctx.tenant
     user = db.query(User).filter(User.id == user_id).first()
     if not user:
         raise HTTPException(status_code=404, detail='User not found')
     next_group = payload.group_code if payload.group_code is not None else user.group_code
+    if payload.password is not None and (not payload.password.strip() or not 8 <= len(payload.password) <= 128):
+        raise HTTPException(status_code=422, detail='密码须为 8–128 个字符，且不能全为空白')
     if payload.status is not None:
-        ctx = resolve_request_context(db, authorization=authorization or '')
-        if ctx.user.group_code != 'root':
-            raise HTTPException(status_code=403, detail='Administrator access required')
         if payload.status != 'active' and (user.account == 'root' or user.group_code == 'root' or user.id == ctx.user.id):
             raise HTTPException(status_code=400, detail='Administrator account cannot be disabled')
-    if user.artist_id is not None or next_group == 'Artist' or 'artist_id' in payload.model_fields_set:
-        require_binding_admin(db, authorization)
     if 'artist_id' in payload.model_fields_set:
         validate_artist_binding(db, next_group, payload.artist_id)
         user.artist_id = payload.artist_id
@@ -129,7 +139,7 @@ def update_user(user_id: int, payload: UserUpdateIn, db: Session = Depends(get_d
         user.status = payload.status
     db.commit()
     db.refresh(user)
-    return json_ok(serialize_user(user))
+    return json_ok(serialize_managed_user(user))
 
 @router.delete('/users/{user_id}')
 def delete_user(user_id: int, db: Session = Depends(get_db)):

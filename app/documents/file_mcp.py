@@ -13,6 +13,25 @@ TOOL = 'extract_attachment'
 VERSION = '2025-06-18'
 
 
+class AttachmentProblem(ValueError):
+    """Safe, user-facing reason; never include document contents."""
+
+
+def document_text(data):
+    if data.startswith((b'\xff\xfe', b'\xfe\xff')):
+        codecs = ('utf-16',)
+    else:
+        codecs = ('utf-8-sig', 'gb18030')
+    for codec in codecs:
+        try:
+            text = data.decode(codec)
+        except UnicodeError:
+            continue
+        if not any(ord(c) < 32 and c not in '\r\n\t\f' for c in text):
+            return text
+    raise AttachmentProblem('无法识别文本编码，请另存为 UTF-8 后重试。')
+
+
 def extract(name, data):
     suffix = Path(name).suffix.lower()
     if suffix not in EXTENSIONS or not data or len(data) > LIMIT:
@@ -23,15 +42,17 @@ def extract(name, data):
         with ZipFile(buffer) as package:
             entries = package.infolist()
             if len(entries) > 500 or sum(entry.file_size for entry in entries) > 24 * 1024 * 1024:
-                raise ValueError('Document exceeds expanded size limit')
+                raise AttachmentProblem('文档展开后过大，请拆分文件后重试。')
         buffer.seek(0)
     if suffix == '.pdf':
         import pymupdf
         with pymupdf.open(stream=data, filetype='pdf') as pdf:
             if pdf.is_encrypted or not pdf.is_pdf:
-                raise ValueError('Encrypted or invalid PDF')
+                raise AttachmentProblem('PDF 已加密或格式无效，请选择可读取的 PDF。')
             truncated = len(pdf) > 40
             text = '\n'.join(pdf[i].get_text() for i in range(min(40, len(pdf))))
+            if not text.strip():
+                raise AttachmentProblem('PDF 前 40 页内没有可提取的文字。扫描件请先进行文字识别（OCR），再上传。')
     elif suffix == '.docx':
         from docx import Document
         document = Document(buffer)
@@ -47,17 +68,21 @@ def extract(name, data):
             for sheet in workbook.worksheets[:10]:
                 lines.append(sheet.title)
                 truncated |= (sheet.max_row or 0) > 200 or (sheet.max_column or 0) > 30
-                lines.extend(' | '.join(str(x) if x is not None else '' for x in row)
-                             for row in sheet.iter_rows(max_row=200, max_col=30, values_only=True))
+                for row in sheet.iter_rows(max_row=200, max_col=30, values_only=True):
+                    cells = [str(x) if x is not None else '' for x in row]
+                    while cells and not cells[-1]:
+                        cells.pop()
+                    if cells:
+                        lines.append(' | '.join(cells))
             text = '\n'.join(lines)
         finally:
             workbook.close()
     else:
-        text = data.decode('utf-8-sig')
+        text = document_text(data)
         if suffix == '.csv':
             text = '\n'.join(' | '.join(row) for row in csv.reader(io.StringIO(text)))
     if not text.strip() or '\x00' in text:
-        raise ValueError('No readable text')
+        raise AttachmentProblem('附件没有可提取的文字，请检查文件内容。')
     return {'text': text[:12000], 'truncated': bool(truncated or len(text) > 12000)}
 
 
@@ -86,6 +111,8 @@ def serve():
             else:
                 raise ValueError('Unknown method')
             reply['result'] = result
+        except AttachmentProblem as exc:
+            reply['error'] = {'code': -32602, 'message': str(exc)}
         except Exception:
             reply['error'] = {'code': -32602, 'message': 'Attachment extraction failed'}
         print(json.dumps(reply, ensure_ascii=False), flush=True)

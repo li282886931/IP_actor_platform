@@ -159,7 +159,7 @@ describe('Home', () => {
 
     render(
       <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
-        <Home role="B" />
+        <Home role="Organizer" />
       </MemoryRouter>,
     )
 
@@ -199,7 +199,7 @@ describe('Home', () => {
 
     render(
       <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
-        <Home role="B" />
+        <Home role="Organizer" />
       </MemoryRouter>,
     )
 
@@ -221,7 +221,7 @@ describe('Home', () => {
     render(
       <MemoryRouter initialEntries={[{ pathname: '/operations/projects', state: { focusProjectCreate: true } }]}
         future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
-        <Home role="B" />
+        <Home role="Organizer" />
       </MemoryRouter>,
     )
     await waitFor(() => expect(screen.getByLabelText('项目名称')).toHaveFocus())
@@ -248,7 +248,7 @@ describe('Home', () => {
 
     render(
       <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
-        <Home role="B" />
+        <Home role="Organizer" />
       </MemoryRouter>,
     )
 
@@ -275,7 +275,7 @@ describe('Home', () => {
 
     render(
       <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
-        <Home role="B" />
+        <Home role="Organizer" />
       </MemoryRouter>,
     )
 
@@ -329,7 +329,7 @@ describe('Home', () => {
 
     render(
       <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
-        <Home role="B" />
+        <Home role="Organizer" />
       </MemoryRouter>,
     )
 
@@ -370,7 +370,7 @@ describe('Home', () => {
 
     render(
       <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
-        <Home role="B" />
+        <Home role="Organizer" />
       </MemoryRouter>,
     )
 
@@ -403,7 +403,7 @@ describe('Home', () => {
 
     render(
       <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
-        <Home role="B" />
+        <Home role="Organizer" />
       </MemoryRouter>,
     )
 
@@ -434,7 +434,7 @@ describe('Home', () => {
 
     render(
       <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
-        <Home role="B" />
+        <Home role="Organizer" />
       </MemoryRouter>,
     )
 
@@ -531,7 +531,7 @@ describe('Home', () => {
 
     render(
       <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
-        <Home role="B" />
+        <Home role="Organizer" />
       </MemoryRouter>,
     )
 
@@ -635,7 +635,7 @@ describe('Home', () => {
 
     render(
       <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
-        <Home role="B" />
+        <Home role="Organizer" />
       </MemoryRouter>,
     )
 
@@ -683,7 +683,7 @@ describe('Home', () => {
 
     render(
       <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
-        <Home role="B" />
+        <Home role="Organizer" />
       </MemoryRouter>,
     )
 
@@ -701,7 +701,7 @@ describe('Home', () => {
 
     render(
       <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
-        <Home role="B" currentUser={{ account: 'root', group_code: 'root', can_manage_users: true }} />
+        <Home role="Organizer" currentUser={{ account: 'root', group_code: 'root', can_manage_users: true }} />
       </MemoryRouter>,
     )
 

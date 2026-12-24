@@ -9,7 +9,7 @@ from app.services.collaboration import fail, history, serialize
 
 
 def require_audience(ctx):
-    if ctx.user.group_code != "C":
+    if ctx.user.group_code != "Audience":
         fail(403, "仅观众账号可查看和登记观演意向")
 
 
@@ -46,7 +46,7 @@ def eligible_intents(db, ctx):
     ).exists()
     return db.query(AudienceDemand).join(User, User.id == AudienceDemand.user_id).filter(
         AudienceDemand.tenant_id == ctx.tenant.id, AudienceDemand.status == "active",
-        User.status == "active", User.group_code == "C", membership,
+        User.status == "active", User.group_code == "Audience", membership,
     )
 
 

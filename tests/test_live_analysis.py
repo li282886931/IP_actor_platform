@@ -19,13 +19,13 @@ def live(monkeypatch):
         api = DataSource(tenant_id=project.tenant_id, name="场馆接口", source_kind="api",
                          connector_key="agent_api", status="active", credential_ref="VENUE",
                          scope_config={"endpoint": "https://api.example.org/venues", "read_only": True,
-                                       "project_ids": [project.id], "roles": ["B"],
+                                       "project_ids": [project.id], "roles": ["Organizer"],
                                        "query": {"city": "{city}"}})
         mcp = DataSource(tenant_id=project.tenant_id, name="公开资料网页", source_kind="mcp",
                          connector_key="mcp_web", status="active",
                          scope_config={"endpoint": "https://mcp.example.org/mcp", "tool": "fetch",
                                        "url_argument": "url", "read_only": True,
-                                       "project_ids": [project.id], "roles": ["B"]})
+                                       "project_ids": [project.id], "roles": ["Organizer"]})
         db.add_all([api, mcp])
         db.commit()
         ids = project.id, api.id, mcp.id

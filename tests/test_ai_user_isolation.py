@@ -87,7 +87,7 @@ def test_generation_rejects_foreign_tenant_and_separates_authorized_spaces(ai_cl
 def test_new_account_can_generate_after_login_and_membership_is_not_duplicated(ai_client, monkeypatch):
     client, sessions, _ = ai_client
     response = client.post("/users", json={
-        "account": "new_promoter", "name": "新主办方", "password": "123456", "group_code": "B",
+        "account": "new_promoter", "name": "新主办方", "password": "123456", "group_code": "Organizer",
     })
     assert response.status_code == 200
     for _ in range(2):
@@ -105,7 +105,7 @@ def test_deleting_account_preserves_unassigned_generation_without_foreign_key_er
     with db_module.engine.begin() as connection:
         connection.execute(text("PRAGMA foreign_keys=ON"))
     user = client.post("/users", json={
-        "account": "retired_promoter", "name": "待注销主办方", "password": "123456", "group_code": "B",
+        "account": "retired_promoter", "name": "待注销主办方", "password": "123456", "group_code": "Organizer",
     }).json()["data"]
     headers, _ = login(client, monkeypatch, "retired_promoter")
     assert client.post("/ai/generate", headers=headers, json={"type": "poster"}).status_code == 200

@@ -30,8 +30,8 @@ def test_created_project_belongs_to_logged_in_creator_and_is_collaboratable(writ
 
 @pytest.mark.parametrize("route", ["version", "calculate", "show-calculation"])
 def test_project_versions_record_actual_writer(writer_client, monkeypatch, route):
-    client, sessions, _, identity = writer_client
-    project_id = client.post("/projects", json={"name": "已有项目"}).json()["data"]["id"]
+    client, sessions, writer_headers, identity = writer_client
+    project_id = client.post("/projects", headers=writer_headers, json={"name": "已有项目"}).json()["data"]["id"]
     headers, identity = login(client, monkeypatch, "b_user")
     endpoint, payload = (
         (f"/projects/{project_id}/versions", {"name": "修订项目"})

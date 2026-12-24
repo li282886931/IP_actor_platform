@@ -192,6 +192,14 @@ def ai_test_headers(session_factory):
         return {"Authorization": f"Bearer {token}"}
 
 
+def organizer_project_headers(account="b_user"):
+    """Authenticate project setup in tests of older downstream workflows."""
+    with db_module.SessionLocal() as db:
+        user = db.query(app_module.User).filter_by(account=account).one()
+        tenant, _ = app_module.get_or_create_default_context(db)
+        return {"Authorization": f"Bearer {create_session_token(user.id, tenant.id)}"}
+
+
 def test_init_db_seeds_empty_database(monkeypatch):
     session_factory = make_temp_session(monkeypatch)
 
@@ -286,7 +294,7 @@ def test_oss_upload_reservation_creates_evidence_after_completion(monkeypatch):
 
     try:
         project_response = client.post(
-            "/projects",
+            "/projects", headers=organizer_project_headers(),
             json={"name": "OSS 资料上传项目", "artist_name": "测试艺人", "city": "北京"},
         )
         assert project_response.status_code == 200
@@ -366,7 +374,7 @@ def test_oss_upload_initiate_uses_minio_presigned_url_when_enabled(monkeypatch):
 
     try:
         project_response = client.post(
-            "/projects",
+            "/projects", headers=organizer_project_headers(),
             json={"name": "MinIO 上传项目", "artist_name": "测试艺人", "city": "北京"},
         )
         assert project_response.status_code == 200
@@ -435,7 +443,7 @@ def test_oss_upload_initiate_uses_aliyun_oss_signed_url_when_enabled(monkeypatch
     monkeypatch.setattr(storage_integration, "create_aliyun_oss_bucket", lambda: FakeAliyunBucket())
 
     try:
-        project = client.post("/projects", json={"name": "阿里 OSS 上传项目", "city": "杭州"}).json()["data"]
+        project = client.post("/projects", headers=organizer_project_headers(), json={"name": "阿里 OSS 上传项目", "city": "杭州"}).json()["data"]
         response = client.post("/oss/uploads/initiate", json={
             "project_id": project["id"],
             "file_name": "aliyun-contract.pdf",
@@ -492,7 +500,7 @@ def test_feasibility_report_uploads_generated_docx_to_aliyun_oss(monkeypatch):
     monkeypatch.setattr(storage_integration, "create_aliyun_oss_bucket", lambda: FakeAliyunBucket())
 
     try:
-        project = client.post("/projects", json={
+        project = client.post("/projects", headers=organizer_project_headers(), json={
             "name": "阿里 OSS 可研项目",
             "city": "杭州",
             "expected_attendance": 1000,
@@ -502,7 +510,7 @@ def test_feasibility_report_uploads_generated_docx_to_aliyun_oss(monkeypatch):
             "marketing_cost": 20000,
             "production_cost": 50000,
         }).json()["data"]
-        response = client.post(f"/projects/{project['id']}/feasibility-report", json={"use_ai_copy": False, "tax_fee_rate": 0.15})
+        response = client.post(f"/projects/{project['id']}/feasibility-report", headers=organizer_project_headers(), json={"use_ai_copy": False, "tax_fee_rate": 0.15})
         assert response.status_code == 200
         report = response.json()["data"]
         assert report["file_url"].startswith("https://cdn.example.com/projects/")
@@ -512,7 +520,7 @@ def test_feasibility_report_uploads_generated_docx_to_aliyun_oss(monkeypatch):
         assert calls[0][1].endswith(f"/project-{project['id']}-feasibility-report.docx")
         assert calls[0][2] == b"PK"
         assert calls[0][3]["Content-Type"] == "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-        download = client.get(report["download_url"], follow_redirects=False)
+        download = client.get(report["download_url"], headers=organizer_project_headers(), follow_redirects=False)
         assert download.status_code == 307
         assert download.headers["location"].startswith("https://cdn.example.com/projects/")
         assert calls[-1][0] == "sign_url"
@@ -554,7 +562,7 @@ def test_feasibility_report_uploads_generated_docx_to_minio(monkeypatch):
 
     try:
         project_response = client.post(
-            "/projects",
+            "/projects", headers=organizer_project_headers(),
             json={
                 "name": "MinIO 可研项目",
                 "artist_name": "测试艺人",
@@ -570,7 +578,7 @@ def test_feasibility_report_uploads_generated_docx_to_minio(monkeypatch):
         )
         project = project_response.json()["data"]
 
-        report_response = client.post(f"/projects/{project['id']}/feasibility-report", json={"use_ai_copy": False, "tax_fee_rate": 0.15})
+        report_response = client.post(f"/projects/{project['id']}/feasibility-report", headers=organizer_project_headers(), json={"use_ai_copy": False, "tax_fee_rate": 0.15})
         assert report_response.status_code == 200
         report = report_response.json()["data"]
         assert report["file_url"].startswith("minio://ip-actor-test/")
@@ -603,7 +611,7 @@ def test_external_data_job_without_source_is_blocked_and_can_be_queried(monkeypa
 
     try:
         project_response = client.post(
-            "/projects",
+            "/projects", headers=organizer_project_headers(),
             json={"name": "外部数据采集项目", "artist_name": "测试艺人", "city": "上海"},
         )
         assert project_response.status_code == 200
@@ -655,7 +663,7 @@ def test_data_source_assets_and_disabled_connector_execution_are_traceable(monke
 
     try:
         project_response = client.post(
-            "/projects",
+            "/projects", headers=organizer_project_headers(),
             json={"name": "数据资产项目", "artist_name": "测试艺人", "city": "上海"},
         )
         assert project_response.status_code == 200
@@ -756,7 +764,7 @@ def test_active_amap_and_qweather_connectors_block_without_resolvable_credential
 
     try:
         project = client.post(
-            "/projects",
+            "/projects", headers=organizer_project_headers(),
             json={"name": "连接器阻断项目", "city": "杭州"},
         ).json()["data"]
         sources = []
@@ -834,7 +842,7 @@ def test_amap_connector_normalizes_venue_poi_response_without_exposing_credentia
 
     try:
         project = client.post(
-            "/projects",
+            "/projects", headers=organizer_project_headers(),
             json={"name": "高德场馆项目", "city": "杭州"},
         ).json()["data"]
         source = client.post(
@@ -936,7 +944,7 @@ def test_qweather_connector_normalizes_daily_forecast_response_without_exposing_
 
     try:
         project = client.post(
-            "/projects",
+            "/projects", headers=organizer_project_headers(),
             json={"name": "天气风险项目", "city": "杭州"},
         ).json()["data"]
         source = client.post(
@@ -1001,7 +1009,7 @@ def test_active_unmanaged_connector_is_blocked_without_placeholder_execution(mon
 
     try:
         project = client.post(
-            "/projects",
+            "/projects", headers=organizer_project_headers(),
             json={"name": "主办方接口预留项目"},
         ).json()["data"]
         source = client.post(
@@ -1088,7 +1096,7 @@ def test_monitoring_rule_creates_one_alert_notification_and_predefined_task(monk
 
     try:
         project = client.post(
-            "/projects",
+            "/projects", headers=organizer_project_headers(),
             json={"name": "预警项目", "artist_name": "测试艺人", "city": "上海"},
         ).json()["data"]
         source = client.post(
@@ -1156,7 +1164,7 @@ def test_alert_can_be_acknowledged_then_resolved(monkeypatch):
     client, _ = make_test_client(monkeypatch)
 
     try:
-        project = client.post("/projects", json={"name": "预警状态项目"}).json()["data"]
+        project = client.post("/projects", headers=organizer_project_headers(), json={"name": "预警状态项目"}).json()["data"]
         source = client.post(
             "/data-sources",
             json={"name": "预警状态来源", "source_kind": "manual", "connector_key": "ticketing_api"},
@@ -1203,7 +1211,7 @@ def test_project_work_events_are_idempotent_and_only_material_changes_refresh_th
 
     try:
         project = client.post(
-            "/projects",
+            "/projects", headers=organizer_project_headers(),
             json={
                 "name": "项目陪跑测试",
                 "artist_name": "测试艺人",
@@ -1297,7 +1305,7 @@ def test_conversion_assumptions_require_evidence_and_calibration_candidates_need
 
     try:
         project = client.post(
-            "/projects",
+            "/projects", headers=organizer_project_headers(),
             json={"name": "转化校准项目", "artist_name": "测试艺人", "city": "北京"},
         ).json()["data"]
         missing = client.get(f"/projects/{project['id']}/calibration")
@@ -1398,7 +1406,7 @@ def test_document_parse_job_extracts_docx_and_writes_review_candidates(monkeypat
 
     try:
         project_response = client.post(
-            "/projects",
+            "/projects", headers=organizer_project_headers(),
             json={"name": "DOCX 资料解析项目", "artist_name": "测试艺人", "city": "杭州"},
         )
         assert project_response.status_code == 200
@@ -1468,7 +1476,7 @@ def test_spreadsheet_parse_job_extracts_xlsx_candidates_and_confirms_multiple_pr
 
     try:
         host_project_response = client.post(
-            "/projects",
+            "/projects", headers=organizer_project_headers(),
             json={"name": "巡演批量导入", "artist_name": "测试艺人", "city": "全国"},
         )
         assert host_project_response.status_code == 200
@@ -1549,7 +1557,7 @@ def test_project_analysis_job_builds_human_review_recommendation(monkeypatch, tm
 
     try:
         project_response = client.post(
-            "/projects",
+            "/projects", headers=organizer_project_headers(),
             json={
                 "name": "杭州音乐节",
                 "artist_name": "测试艺人",
@@ -1566,7 +1574,7 @@ def test_project_analysis_job_builds_human_review_recommendation(monkeypatch, tm
         )
         project = project_response.json()["data"]
         finance_response = client.post(
-            "/finance/calculate",
+            "/finance/calculate", headers=organizer_project_headers(),
             json={
                 "project_id": project["id"],
                 "expected_attendance": 20000,
@@ -2001,7 +2009,7 @@ def test_dashboard_analytics_uses_live_platform_data(monkeypatch):
 
     try:
         project_response = client.post(
-            "/projects",
+            "/projects", headers=organizer_project_headers(),
             json={
                 "name": "看板验证项目",
                 "artist_name": "周杰伦",
@@ -2019,7 +2027,7 @@ def test_dashboard_analytics_uses_live_platform_data(monkeypatch):
         project = project_response.json()["data"]
 
         finance_response = client.post(
-            "/finance/calculate",
+            "/finance/calculate", headers=organizer_project_headers(),
             json={
                 "project_id": project["id"],
                 "expected_attendance": 1000,
@@ -2033,20 +2041,25 @@ def test_dashboard_analytics_uses_live_platform_data(monkeypatch):
         assert finance_response.status_code == 200
 
         task_response = client.post(
-            "/tasks",
+            "/tasks", headers=organizer_project_headers(),
             json={"project_id": project["id"], "title": "核对票务通道"},
         )
         assert task_response.status_code == 200
 
         show_response = client.get("/shows")
         show_id = show_response.json()["data"][0]["id"]
+        from app.models import ShowProjectBinding
+        with session_factory() as db:
+            db.add(ShowProjectBinding(tenant_id=project["tenant_id"], project_id=project["id"], show_id=show_id))
+            db.commit()
         order_response = client.post(
             f"/shows/{show_id}/order",
+            headers=organizer_project_headers("c_user"),
             json={"name": "观众一", "phone": "13800000000"},
         )
         assert order_response.status_code == 200
 
-        analytics_response = client.get("/analytics/dashboard")
+        analytics_response = client.get("/analytics/dashboard", headers=organizer_project_headers())
     finally:
         app_module.app.dependency_overrides.clear()
 
@@ -2055,7 +2068,7 @@ def test_dashboard_analytics_uses_live_platform_data(monkeypatch):
     assert data["summary"]["active_projects"] >= 1
     assert data["summary"]["pending_tasks"] >= 1
     assert data["summary"]["reservations"] == 1
-    assert data["summary"]["on_sale_shows"] == 3
+    assert data["summary"]["on_sale_shows"] == 1
     assert data["summary"]["neutral_profit_total"] == 270000
     assert any(item["key"] == "neutral_profit_total" for item in data["metrics"])
 
@@ -2066,24 +2079,31 @@ def test_ticketing_summary_lists_show_reservations(monkeypatch):
     try:
         shows_response = client.get("/shows")
         show = shows_response.json()["data"][0]
+        host = organizer_project_headers()
+        project = client.post("/projects", headers=host, json={"name": "票务汇总授权项目"}).json()["data"]
+        from app.models import ShowProjectBinding
+        with session_factory() as db:
+            db.add(ShowProjectBinding(tenant_id=project["tenant_id"], project_id=project["id"], show_id=show["id"]))
+            db.commit()
         order_response = client.post(
             f"/shows/{show['id']}/order",
+            headers=organizer_project_headers("c_user"),
             json={"name": "票务用户", "phone": "13900000000"},
         )
         assert order_response.status_code == 200
 
-        summary_response = client.get("/ticketing/summary")
+        summary_response = client.get("/ticketing/summary", headers=host)
     finally:
         app_module.app.dependency_overrides.clear()
 
     assert summary_response.status_code == 200
     data = summary_response.json()["data"]
-    assert data["summary"]["total_shows"] == 3
-    assert data["summary"]["on_sale_shows"] == 3
+    assert data["summary"]["total_shows"] == 1
+    assert data["summary"]["on_sale_shows"] == 1
     assert data["summary"]["reservation_count"] == 1
     assert data["shows"][0]["reservation_count"] == 1
-    assert data["orders"][0]["show_title"] == show["title"]
-    assert data["orders"][0]["phone"] == "13900000000"
+    assert data["orders"] == []
+    assert "13900000000" not in summary_response.text
 
 
 def test_root_login_and_user_management(monkeypatch):
@@ -2099,7 +2119,7 @@ def test_root_login_and_user_management(monkeypatch):
 
         groups_response = client.get("/user-groups")
         assert groups_response.status_code == 200
-        assert [group["code"] for group in groups_response.json()["data"]] == ["root", "B", "Brand", "G", "C", "Investor", "Artist"]
+        assert [group["code"] for group in groups_response.json()["data"]] == ["root", "Organizer", "Brand", "Government", "Audience", "Investor", "Artist"]
 
         create_response = client.post(
             "/users",
@@ -2119,25 +2139,40 @@ def test_root_login_and_user_management(monkeypatch):
         assert brand_login.status_code == 200
         assert brand_login.json()["data"]["user"]["group_code"] == "Brand"
 
+        admin = {"Authorization": "Bearer " + login_data["token"]}
+        ordinary = {"Authorization": "Bearer " + brand_login.json()["data"]["token"]}
+        user_path = f"/users/{created_user['id']}"
+        password_only = {"password": "newpass123"}
+        assert client.patch(user_path, json=password_only).status_code == 401
+        assert client.patch(user_path, json=password_only, headers=ordinary).status_code == 403
+        assert client.patch(user_path, json={"group_code": "root"}, headers=ordinary).status_code == 403
+        assert client.post("/users", json={
+            "account": "unapproved-admin", "name": "未授权管理账号", "password": "newpass123", "group_code": "root",
+        }).status_code == 401
+        assert client.patch(user_path, json={"password": "short"}, headers=admin).status_code == 422
+        reset = client.patch(user_path, json=password_only, headers=admin)
+        assert reset.status_code == 200
+        assert reset.json()["data"]["group_code"] == "Brand"
+        assert "password" not in reset.json()["data"] and "password_hash" not in reset.json()["data"]
         update_response = client.patch(
-            f"/users/{created_user['id']}",
+            user_path,
             json={
                 "name": "文旅用户",
-                "password": "newpass123",
-                "group_code": "G",
+                "group_code": "Government",
             },
+            headers=admin,
         )
         assert update_response.status_code == 200
         updated_user = update_response.json()["data"]
         assert updated_user["name"] == "文旅用户"
-        assert updated_user["group_code"] == "G"
+        assert updated_user["group_code"] == "Government"
 
         old_password_login = login_with_captcha(client, monkeypatch, "brand-user", "abc123")
         assert old_password_login.status_code == 401
 
         new_password_login = login_with_captcha(client, monkeypatch, "brand-user", "newpass123")
         assert new_password_login.status_code == 200
-        assert new_password_login.json()["data"]["user"]["group_code"] == "G"
+        assert new_password_login.json()["data"]["user"]["group_code"] == "Government"
 
         users_response = client.get("/users")
         assert users_response.status_code == 200
@@ -2146,7 +2181,6 @@ def test_root_login_and_user_management(monkeypatch):
         all_users = "/users?include_inactive=true"
         assert client.get(all_users).status_code == 401
         assert client.get(all_users, headers={"Authorization": "Bearer " + new_password_login.json()["data"]["token"]}).status_code == 403
-        admin = {"Authorization": "Bearer " + login_data["token"]}
         ordinary = {"Authorization": "Bearer " + new_password_login.json()["data"]["token"]}
         path = f"/users/{created_user['id']}"
         disable = {"status": "disabled"}
@@ -2183,10 +2217,10 @@ def test_default_business_group_users_can_login(monkeypatch):
     client, session_factory = make_test_client(monkeypatch)
 
     expected_users = {
-        "b_user": ("B", "B"),
+        "b_user": ("Organizer", "Organizer"),
         "brand_user": ("Brand", "Brand"),
-        "g_user": ("G", "G"),
-        "c_user": ("C", "C"),
+        "g_user": ("Government", "Government"),
+        "c_user": ("Audience", "Audience"),
     }
 
     try:
@@ -2232,12 +2266,12 @@ def test_batch_task_actions_only_update_selected_tasks(monkeypatch):
 
     try:
         project = client.post(
-            "/projects",
+            "/projects", headers=organizer_project_headers(),
             json={"name": "批量任务项目", "artist_name": "测试艺人", "city": "北京"},
         ).json()["data"]
         tasks = [
             client.post(
-                "/tasks",
+                "/tasks", headers=organizer_project_headers(),
                 json={
                     "project_id": project["id"],
                     "title": title,
@@ -2248,7 +2282,7 @@ def test_batch_task_actions_only_update_selected_tasks(monkeypatch):
         ]
 
         response = client.post(
-            "/tasks/actions/batch",
+            "/tasks/actions/batch", headers=organizer_project_headers(),
             json={
                 "task_ids": [tasks[0]["id"], tasks[2]["id"]],
                 "action": "accept",
@@ -2289,11 +2323,11 @@ def test_batch_reject_returns_tasks_to_pending_and_records_reason(monkeypatch):
 
     try:
         project = client.post(
-            "/projects",
+            "/projects", headers=organizer_project_headers(),
             json={"name": "拒绝任务项目", "artist_name": "测试艺人", "city": "上海"},
         ).json()["data"]
         task = client.post(
-            "/tasks",
+            "/tasks", headers=organizer_project_headers(),
             json={
                 "project_id": project["id"],
                 "title": "核验场馆",
@@ -2301,13 +2335,13 @@ def test_batch_reject_returns_tasks_to_pending_and_records_reason(monkeypatch):
             },
         ).json()["data"]
         accepted = client.post(
-            "/tasks/actions/batch",
+            "/tasks/actions/batch", headers=organizer_project_headers(),
             json={"task_ids": [task["id"]], "action": "accept"},
         )
         assert accepted.status_code == 200
 
         rejected = client.post(
-            "/tasks/actions/batch",
+            "/tasks/actions/batch", headers=organizer_project_headers(),
             json={
                 "task_ids": [task["id"]],
                 "action": "reject",
@@ -2406,7 +2440,7 @@ def test_phase1_project_decision_flow(monkeypatch):
         assert login_body["data"]["current_tenant"]["name"] == "锐音场默认空间"
 
         project_response = client.post(
-            "/projects",
+            "/projects", headers=organizer_project_headers(),
             json={
                 "name": "北京大型演唱会测算",
                 "artist_name": "周杰伦",
@@ -2428,7 +2462,7 @@ def test_phase1_project_decision_flow(monkeypatch):
         assert project["current_version_id"]
 
         finance_response = client.post(
-            "/finance/calculate",
+            "/finance/calculate", headers=organizer_project_headers(),
             json={
                 "project_id": project["id"],
                 "expected_attendance": 48000,
@@ -2447,14 +2481,14 @@ def test_phase1_project_decision_flow(monkeypatch):
         assert finance["scenarios"]["neutral"]["profit"] == 10040000
         assert finance["breakeven_attendance"] == 33236
 
-        versions_response = client.get(f"/projects/{project['id']}/versions")
+        versions_response = client.get(f"/projects/{project['id']}/versions", headers=organizer_project_headers())
         assert versions_response.status_code == 200
         versions = versions_response.json()["data"]
         assert len(versions) == 2
         assert versions[-1]["finance_result"]["scenarios"]["neutral"]["profit"] == 10040000
 
         decision_response = client.post(
-            "/decisions",
+            "/decisions", headers=organizer_project_headers(),
             json={
                 "project_id": project["id"],
                 "version_id": versions[-1]["id"],
@@ -2468,7 +2502,7 @@ def test_phase1_project_decision_flow(monkeypatch):
         assert decision["project_status"] == "pending_confirmation"
 
         task_response = client.post(
-            "/tasks",
+            "/tasks", headers=organizer_project_headers(),
             json={
                 "project_id": project["id"],
                 "title": "确认场地安全资料",
@@ -2483,7 +2517,7 @@ def test_phase1_project_decision_flow(monkeypatch):
         assert task["assignee_name"] is None
         assert task["evidence_count"] == 0
 
-        tasks_response = client.get(f"/tasks?project_id={project['id']}")
+        tasks_response = client.get(f"/tasks?project_id={project['id']}", headers=organizer_project_headers())
         assert tasks_response.status_code == 200
         assert tasks_response.json()["data"][0]["title"] == "确认场地安全资料"
         assert tasks_response.json()["data"][0]["project_name"] == "北京大型演唱会测算"
@@ -2506,7 +2540,7 @@ def test_project_feasibility_report_generates_docx_and_evidence(monkeypatch):
 
     try:
         project_response = client.post(
-            "/projects",
+            "/projects", headers=organizer_project_headers(),
             json={
                 "name": "北京大型演唱会可研",
                 "artist_name": "周杰伦",
@@ -2535,7 +2569,7 @@ def test_project_feasibility_report_generates_docx_and_evidence(monkeypatch):
         )
         assert fact_response.status_code == 200
         risk_response = client.post(
-            "/risks",
+            "/risks", headers=organizer_project_headers(),
             json={
                 "project_id": project["id"],
                 "title": "审批进度风险",
@@ -2546,7 +2580,7 @@ def test_project_feasibility_report_generates_docx_and_evidence(monkeypatch):
         assert risk_response.status_code == 200
 
         report_response = client.post(
-            f"/projects/{project['id']}/feasibility-report",
+            f"/projects/{project['id']}/feasibility-report", headers=organizer_project_headers(),
             json={
                 "tax_fee_rate": 0.15,
                 "sponsorship_income": 1000000,
@@ -2569,7 +2603,7 @@ def test_project_feasibility_report_generates_docx_and_evidence(monkeypatch):
         assert report["calculation_result"]["scenarios"]["neutral"]["net_profit"] == 1095200
         assert report["calculation_result"]["breakeven_occupancy_rate"] == 0.7605
 
-        download_response = client.get(report["download_url"])
+        download_response = client.get(report["download_url"], headers=organizer_project_headers())
         assert download_response.status_code == 200
         assert download_response.headers["content-type"].startswith(
             "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
@@ -2595,7 +2629,7 @@ def test_project_feasibility_report_requires_complete_finance_inputs(monkeypatch
 
     try:
         project_response = client.post(
-            "/projects",
+            "/projects", headers=organizer_project_headers(),
             json={
                 "name": "缺参数项目",
                 "artist_name": "测试艺人",
@@ -2607,7 +2641,7 @@ def test_project_feasibility_report_requires_complete_finance_inputs(monkeypatch
         assert project_response.status_code == 200
         project = project_response.json()["data"]
 
-        report_response = client.post(f"/projects/{project['id']}/feasibility-report", json={})
+        report_response = client.post(f"/projects/{project['id']}/feasibility-report", headers=organizer_project_headers(), json={})
         assert report_response.status_code == 400
         assert report_response.json()["detail"]["status"] == "pending_input"
         assert "artist_fee" in report_response.json()["detail"]["missing_fields"]
@@ -2619,7 +2653,7 @@ def test_reference_decision_report_generates_docx_from_reference_evidence_once(m
     client, session_factory = make_test_client(monkeypatch)
 
     try:
-        project = client.post("/projects", json={
+        project = client.post("/projects", headers=organizer_project_headers(), json={
             "name": "昆明站决策参考项目",
             "city": "昆明",
         }).json()["data"]
@@ -2656,14 +2690,14 @@ def test_reference_decision_report_generates_docx_from_reference_evidence_once(m
             "content": "候选评估与终选结论需由负责人确认最终有效版本。",
             "source": "用户提供报告",
         })
-        client.post("/risks", json={
+        client.post("/risks", headers=organizer_project_headers(), json={
             "project_id": project["id"],
             "title": "报价与档期未书面确认",
             "level": "high",
             "mitigation": "取得经纪方书面报价和档期确认后再更新财务参数。",
         })
 
-        response = client.post(f"/projects/{project['id']}/reference-decision-report")
+        response = client.post(f"/projects/{project['id']}/reference-decision-report", headers=organizer_project_headers())
         assert response.status_code == 200
         report = response.json()["data"]
         assert report["project_id"] == project["id"]
@@ -2675,7 +2709,7 @@ def test_reference_decision_report_generates_docx_from_reference_evidence_once(m
         ]
         assert report["download_url"].startswith("/reports/files/")
 
-        downloaded = client.get(report["download_url"])
+        downloaded = client.get(report["download_url"], headers=organizer_project_headers())
         assert downloaded.status_code == 200
         with zipfile.ZipFile(io.BytesIO(downloaded.content)) as archive:
             body = archive.read("word/document.xml").decode("utf-8")
@@ -2683,7 +2717,7 @@ def test_reference_decision_report_generates_docx_from_reference_evidence_once(m
         assert "仅作待核验决策材料" in body
         assert "报价与档期未书面确认" in body
 
-        repeated = client.post(f"/projects/{project['id']}/reference-decision-report")
+        repeated = client.post(f"/projects/{project['id']}/reference-decision-report", headers=organizer_project_headers())
         assert repeated.status_code == 200
         assert repeated.json()["data"]["reused"] is True
         assert repeated.json()["data"]["evidence"]["id"] == report["evidence"]["id"]
@@ -2705,11 +2739,11 @@ def test_reference_decision_report_generates_docx_from_reference_evidence_once(m
 def test_reference_decision_report_requires_report_reference_evidence(monkeypatch):
     client, _ = make_test_client(monkeypatch)
     try:
-        project = client.post("/projects", json={
+        project = client.post("/projects", headers=organizer_project_headers(), json={
             "name": "无参考材料项目",
             "city": "昆明",
         }).json()["data"]
-        response = client.post(f"/projects/{project['id']}/reference-decision-report")
+        response = client.post(f"/projects/{project['id']}/reference-decision-report", headers=organizer_project_headers())
         assert response.status_code == 400
         assert response.json()["detail"] == "Report reference evidence is required"
     finally:
@@ -2747,7 +2781,7 @@ def test_full_backend_plan_api_flow(monkeypatch):
         assert wechat_data["user"]["account"] == "b_user"
 
         project_response = client.post(
-            "/projects",
+            "/projects", headers=organizer_project_headers(),
             json={
                 "name": "杭州音乐节",
                 "available_funds": 0,
@@ -2767,7 +2801,7 @@ def test_full_backend_plan_api_flow(monkeypatch):
         project = project_response.json()["data"]
 
         breakeven_response = client.post(
-            "/finance/breakeven",
+            "/finance/breakeven", headers=organizer_project_headers(),
             json={"project_id": project["id"], "target_profit": 1000000},
         )
         assert breakeven_response.status_code == 200
@@ -2777,7 +2811,7 @@ def test_full_backend_plan_api_flow(monkeypatch):
         assert breakeven["target_profit_attendance"] == 15539
 
         show_calculation_response = client.post(
-            "/finance/show-calculation",
+            "/finance/show-calculation", headers=organizer_project_headers(),
             json={
                 "project_id": project["id"],
                 "venue_capacity": 20000,
@@ -2837,7 +2871,7 @@ def test_full_backend_plan_api_flow(monkeypatch):
         assert cockpit["combination"]["目标利润票价"] == 444
 
         incomplete_project = client.post(
-            "/projects",
+            "/projects", headers=organizer_project_headers(),
             json={
                 "name": "缺字段测算项目",
                 "expected_attendance": 16000,
@@ -2847,7 +2881,7 @@ def test_full_backend_plan_api_flow(monkeypatch):
             },
         ).json()["data"]
         missing_response = client.post(
-            "/finance/show-calculation",
+            "/finance/show-calculation", headers=organizer_project_headers(),
             json={
                 "project_id": incomplete_project["id"],
                 "security_cost": 120000,
@@ -2920,7 +2954,7 @@ def test_full_backend_plan_api_flow(monkeypatch):
         assert assumption_response.json()["data"]["confidence"] == 80
 
         gate_response = client.post(
-            "/gates",
+            "/gates", headers=organizer_project_headers(),
             json={
                 "project_id": project["id"],
                 "name": "政策审批",
@@ -2932,7 +2966,7 @@ def test_full_backend_plan_api_flow(monkeypatch):
         assert gate_response.json()["data"]["status"] == "pending"
 
         risk_response = client.post(
-            "/risks",
+            "/risks", headers=organizer_project_headers(),
             json={
                 "project_id": project["id"],
                 "title": "天气风险",
@@ -2944,7 +2978,7 @@ def test_full_backend_plan_api_flow(monkeypatch):
         assert risk_response.json()["data"]["level"] == "medium"
 
         task_response = client.post(
-            "/tasks",
+            "/tasks", headers=organizer_project_headers(),
             json={
                 "project_id": project["id"],
                 "title": "提交审批材料",
@@ -2952,7 +2986,7 @@ def test_full_backend_plan_api_flow(monkeypatch):
             },
         )
         task = task_response.json()["data"]
-        accept_response = client.post(f"/tasks/{task['id']}/accept")
+        accept_response = client.post(f"/tasks/{task['id']}/accept", headers=organizer_project_headers())
         assert accept_response.status_code == 200
         accepted_task = accept_response.json()["data"]
         assert accepted_task["status"] == "in_progress"
@@ -2960,7 +2994,7 @@ def test_full_backend_plan_api_flow(monkeypatch):
         assert accepted_task["project_name"] == "杭州音乐节"
 
         submit_response = client.post(
-            f"/tasks/{task['id']}/submit",
+            f"/tasks/{task['id']}/submit", headers=organizer_project_headers(),
             json={"result": "审批材料已提交", "evidence_ids": [evidence["id"]]},
         )
         assert submit_response.status_code == 200
@@ -2983,7 +3017,7 @@ def test_full_backend_plan_api_flow(monkeypatch):
         assert cases[0]["project_id"] == project["id"]
 
         share_response = client.post(
-            f"/reports/{project['id']}/share",
+            f"/reports/{project['id']}/share", headers=organizer_project_headers(),
             json={"version_id": project["current_version_id"], "expires_in_days": 7},
         )
         assert share_response.status_code == 200
@@ -3079,7 +3113,7 @@ def test_show_poster_prefers_uploaded_image_evidence_and_falls_back_to_ai(monkey
 
     try:
         project_response = client.post(
-            "/projects",
+            "/projects", headers=organizer_project_headers(),
             json={
                 "name": "周杰伦北京站资料",
                 "artist_name": "周杰伦",
@@ -3109,6 +3143,37 @@ def test_show_poster_prefers_uploaded_image_evidence_and_falls_back_to_ai(monkey
         assert jay["poster_url"] == "https://oss.example.com/posters/jay-beijing.jpg"
         assert mayday["poster_url"].startswith("https://copilot-cn.bytedance.net/api/ide/v1/text_to_image?")
         assert "landscape_4_3" in mayday["poster_url"]
+    finally:
+        app_module.app.dependency_overrides.clear()
+
+
+def test_admin_user_list_omits_placeholder_names_and_phone_login_keeps_registered_name(monkeypatch):
+    client, session_factory = make_test_client(monkeypatch)
+    monkeypatch.setattr(wechat_integration, "exchange_wechat_login_code", lambda *_: {"openid": "profile-placeholder-openid"})
+    monkeypatch.setattr(wechat_integration, "fetch_wechat_phone_number", lambda *_: "13911112222")
+    try:
+        for account, name, phone in [
+            ("legacy-profile", " 小程序用户 ", ""),
+            ("registered-profile", "已登记姓名", "13911112222"),
+        ]:
+            assert client.post("/users", json={
+                "account": account, "name": name, "phone": phone,
+                "password": "abc123", "group_code": "Brand",
+            }).status_code == 200
+        root = login_with_captcha(client, monkeypatch, "root", "123456").json()["data"]
+        response = client.get("/users?include_inactive=true", headers={"Authorization": "Bearer " + root["token"]})
+        assert response.status_code == 200
+        names = {row["account"]: row["name"] for row in response.json()["data"]}
+        assert names["legacy-profile"] == ""
+        assert names["registered-profile"] == "已登记姓名"
+        response = client.post("/auth/wechat-login", json={
+            "code": "phone-login", "phone_code": "verified-phone", "name": "微信用户",
+        })
+        assert response.status_code == 200, response.text
+        assert response.json()["data"]["user"]["name"] == "已登记姓名"
+        with session_factory() as db:
+            assert db.query(app_module.User).filter_by(account="legacy-profile").one().name == " 小程序用户 "
+            assert db.query(app_module.User).filter_by(account="registered-profile").one().name == "已登记姓名"
     finally:
         app_module.app.dependency_overrides.clear()
 

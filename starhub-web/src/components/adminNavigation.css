@@ -1,0 +1,4 @@
+.root-module-nav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;padding:8px;border:1px solid #ffffffdc;border-radius:16px;background:#ffffffb8;margin-bottom:18px}
+.root-module-nav a{display:grid;align-content:center;gap:2px;min-height:44px;padding:3px 12px;color:#464d58;text-decoration:none;border-radius:10px;background:#f6f8fc}
+.root-module-nav a[aria-current],.root-module-nav a:hover{color:#005ebc;background:#e4efff}.root-module-nav small{color:#586575}.root-module-nav a:focus-visible{outline:2px solid #387cd4}
+@media(max-width:550px){.root-module-nav{gap:3px;padding:5px}.root-module-nav a{padding:3px 6px;font-size:12px}}

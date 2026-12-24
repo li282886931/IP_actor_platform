@@ -1,6 +1,6 @@
 {
   "source": "deliverables/锐音场统一原型/锐音场-统一设计主稿.pen",
-  "sha256": "a611220afbd6ca6a1effa75b089a49efbea6d075c637e48966c07c52d00644f1",
+  "sha256": "9d01b8e92a790fa2872a81e8701aa1a88f75ef121292094557e102d5c7aabfc7",
   "tokens": {
     "ink": "#1D1D1F",
     "muted": "#62626B",
@@ -21,7 +21,7 @@
       "title": "项目运营总览",
       "role": "B",
       "width": 1360,
-      "height": 902,
+      "height": 970,
       "panels": [
         {
           "title": "项目数量",
@@ -225,7 +225,7 @@
           "height": 439
         },
         {
-          "title": "八步项目导航",
+          "title": "品牌合作流程",
           "width": 1104,
           "height": 72
         }
@@ -238,12 +238,12 @@
       "title": "创建角色账号",
       "role": "AD",
       "width": 1360,
-      "height": 902,
+      "height": 950,
       "panels": [
         {
           "title": "添加用户",
           "width": 1096,
-          "height": 240
+          "height": 288
         },
         {
           "title": "全部用户",
@@ -251,7 +251,7 @@
           "height": 368
         },
         {
-          "title": "八步项目导航",
+          "title": "账号与数据管理",
           "width": 1104,
           "height": 72
         }
@@ -287,7 +287,7 @@
           "height": 363
         },
         {
-          "title": "八步项目导航",
+          "title": "投资评估流程",
           "width": 1104,
           "height": 72
         }
@@ -313,7 +313,7 @@
           "height": 171
         },
         {
-          "title": "八步项目导航",
+          "title": "投资评估流程",
           "width": 1104,
           "height": 72
         }
@@ -339,7 +339,7 @@
           "height": 354
         },
         {
-          "title": "八步项目导航",
+          "title": "投资评估流程",
           "width": 1104,
           "height": 72
         }
@@ -360,7 +360,7 @@
           "height": 481
         },
         {
-          "title": "八步项目导航",
+          "title": "投资评估流程",
           "width": 1104,
           "height": 72
         }
@@ -396,9 +396,14 @@
           "height": 363
         },
         {
-          "title": "八步项目导航",
+          "title": "品牌合作流程",
           "width": 1104,
           "height": 72
+        },
+        {
+          "title": "找合作候选",
+          "width": 1104,
+          "height": 96
         }
       ]
     },
@@ -422,7 +427,7 @@
           "height": 171
         },
         {
-          "title": "八步项目导航",
+          "title": "品牌合作流程",
           "width": 1104,
           "height": 72
         }
@@ -448,7 +453,7 @@
           "height": 354
         },
         {
-          "title": "八步项目导航",
+          "title": "品牌合作流程",
           "width": 1104,
           "height": 72
         }
@@ -469,7 +474,7 @@
           "height": 481
         },
         {
-          "title": "八步项目导航",
+          "title": "品牌合作流程",
           "width": 1104,
           "height": 72
         }
@@ -505,7 +510,7 @@
           "height": 363
         },
         {
-          "title": "八步项目导航",
+          "title": "政府文旅流程",
           "width": 1104,
           "height": 72
         }
@@ -531,7 +536,7 @@
           "height": 171
         },
         {
-          "title": "八步项目导航",
+          "title": "政府文旅流程",
           "width": 1104,
           "height": 72
         }
@@ -557,7 +562,7 @@
           "height": 354
         },
         {
-          "title": "八步项目导航",
+          "title": "政府文旅流程",
           "width": 1104,
           "height": 72
         }
@@ -578,7 +583,7 @@
           "height": 481
         },
         {
-          "title": "八步项目导航",
+          "title": "政府文旅流程",
           "width": 1104,
           "height": 72
         }
@@ -614,7 +619,7 @@
           "height": 363
         },
         {
-          "title": "八步项目导航",
+          "title": "艺人工作流程",
           "width": 1104,
           "height": 72
         }
@@ -640,7 +645,7 @@
           "height": 171
         },
         {
-          "title": "八步项目导航",
+          "title": "艺人工作流程",
           "width": 1104,
           "height": 72
         }
@@ -666,7 +671,7 @@
           "height": 354
         },
         {
-          "title": "八步项目导航",
+          "title": "艺人工作流程",
           "width": 1104,
           "height": 72
         }
@@ -687,7 +692,7 @@
           "height": 481
         },
         {
-          "title": "八步项目导航",
+          "title": "艺人工作流程",
           "width": 1104,
           "height": 72
         }
@@ -723,7 +728,7 @@
           "height": 363
         },
         {
-          "title": "八步项目导航",
+          "title": "观众服务流程",
           "width": 1104,
           "height": 72
         }
@@ -749,7 +754,7 @@
           "height": 171
         },
         {
-          "title": "八步项目导航",
+          "title": "观众服务流程",
           "width": 1104,
           "height": 72
         }
@@ -775,7 +780,7 @@
           "height": 354
         },
         {
-          "title": "八步项目导航",
+          "title": "观众服务流程",
           "width": 1104,
           "height": 72
         }
@@ -796,7 +801,7 @@
           "height": 481
         },
         {
-          "title": "八步项目导航",
+          "title": "观众服务流程",
           "width": 1104,
           "height": 72
         }
@@ -843,7 +848,7 @@
           "height": 427
         },
         {
-          "title": "八步项目导航",
+          "title": "账号与数据管理",
           "width": 1104,
           "height": 72
         }
@@ -853,7 +858,7 @@
       "id": "Y81nJ",
       "code": "AD03",
       "path": "ad03",
-      "title": "项目授权配置（拟新增）",
+      "title": "项目授权配置",
       "role": "AD",
       "width": 1360,
       "height": 902,
@@ -861,7 +866,7 @@
         {
           "title": "项目",
           "width": 709,
-          "height": 509
+          "height": 376
         },
         {
           "title": "授权后再刷新验证",
@@ -869,9 +874,14 @@
           "height": 360
         },
         {
-          "title": "八步项目导航",
+          "title": "账号与数据管理",
           "width": 1104,
           "height": 72
+        },
+        {
+          "title": "授权记录",
+          "width": 1104,
+          "height": 163
         }
       ]
     },
@@ -890,7 +900,7 @@
           "height": 430
         },
         {
-          "title": "八步项目导航",
+          "title": "账号访问指引",
           "width": 1104,
           "height": 72
         }
@@ -906,7 +916,7 @@
       "height": 1020,
       "panels": [
         {
-          "title": "八步项目导航",
+          "title": "投资评估流程",
           "width": 1104,
           "height": 72
         },
@@ -947,7 +957,7 @@
           "height": 528
         },
         {
-          "title": "八步项目导航",
+          "title": "品牌合作流程",
           "width": 1104,
           "height": 72
         }
@@ -973,7 +983,7 @@
           "height": 528
         },
         {
-          "title": "八步项目导航",
+          "title": "政府文旅流程",
           "width": 1104,
           "height": 72
         }
@@ -999,7 +1009,7 @@
           "height": 528
         },
         {
-          "title": "八步项目导航",
+          "title": "艺人工作流程",
           "width": 1104,
           "height": 72
         }
@@ -1025,7 +1035,7 @@
           "height": 528
         },
         {
-          "title": "八步项目导航",
+          "title": "观众服务流程",
           "width": 1104,
           "height": 72
         }
@@ -1160,7 +1170,7 @@
           "height": 342
         },
         {
-          "title": "八步项目导航",
+          "title": "投资评估流程",
           "width": 1104,
           "height": 72
         }
@@ -1191,7 +1201,7 @@
           "height": 342
         },
         {
-          "title": "八步项目导航",
+          "title": "品牌合作流程",
           "width": 1104,
           "height": 72
         }
@@ -1222,7 +1232,7 @@
           "height": 342
         },
         {
-          "title": "八步项目导航",
+          "title": "政府文旅流程",
           "width": 1104,
           "height": 72
         }
@@ -1253,7 +1263,7 @@
           "height": 342
         },
         {
-          "title": "八步项目导航",
+          "title": "艺人工作流程",
           "width": 1104,
           "height": 72
         }
@@ -1284,7 +1294,7 @@
           "height": 342
         },
         {
-          "title": "八步项目导航",
+          "title": "观众服务流程",
           "width": 1104,
           "height": 72
         }
@@ -1315,7 +1325,7 @@
           "height": 342
         },
         {
-          "title": "八步项目导航",
+          "title": "账号与数据管理",
           "width": 1104,
           "height": 72
         }
@@ -1621,7 +1631,7 @@
           "height": 468
         },
         {
-          "title": "未有真实来源不模拟实时监测、推送或自动调价。",
+          "title": "仅档期落在预报窗口时标注演出日；无档期时仅展示城市近期预报。",
           "width": 1096,
           "height": 91
         },
@@ -1735,7 +1745,7 @@
           "height": 91
         },
         {
-          "title": "八步项目导航",
+          "title": "账号与数据管理",
           "width": 1104,
           "height": 72
         }
@@ -1751,7 +1761,7 @@
       "height": 1020,
       "panels": [
         {
-          "title": "八步项目导航",
+          "title": "投资评估流程",
           "width": 1104,
           "height": 72
         },
@@ -1779,17 +1789,17 @@
       "title": "品牌受众匹配与合作筛选",
       "role": "BR",
       "width": 1360,
-      "height": 1020,
+      "height": 1064,
       "panels": [
         {
-          "title": "八步项目导航",
+          "title": "品牌合作流程",
           "width": 1104,
           "height": 72
         },
         {
           "title": "所需资料 · 点选优先，缺项可存草稿",
           "width": 1104,
-          "height": 210
+          "height": 254
         },
         {
           "title": "结果、证据与下一步处理",
@@ -1810,15 +1820,15 @@
       "title": "艺人资料作品与粉丝活动",
       "role": "A",
       "width": 1360,
-      "height": 1020,
+      "height": 1025,
       "panels": [
         {
-          "title": "八步项目导航",
+          "title": "艺人工作流程",
           "width": 1104,
           "height": 72
         },
         {
-          "title": "所需资料 · 点选优先，缺项可存草稿",
+          "title": "我的艺人资料 · 未关联也可自行填写",
           "width": 1104,
           "height": 210
         },
@@ -1844,7 +1854,7 @@
       "height": 1020,
       "panels": [
         {
-          "title": "八步项目导航",
+          "title": "政府文旅流程",
           "width": 1104,
           "height": 72
         },
@@ -1875,7 +1885,7 @@
       "height": 1020,
       "panels": [
         {
-          "title": "八步项目导航",
+          "title": "观众服务流程",
           "width": 1104,
           "height": 72
         },
@@ -1906,7 +1916,7 @@
       "height": 1020,
       "panels": [
         {
-          "title": "八步项目导航",
+          "title": "观众服务流程",
           "width": 1104,
           "height": 72
         },
@@ -1973,7 +1983,7 @@
           "height": 91
         },
         {
-          "title": "八步项目导航",
+          "title": "账号与数据管理",
           "width": 1104,
           "height": 72
         }
@@ -2067,7 +2077,7 @@
           "height": 510
         },
         {
-          "title": "八步项目导航",
+          "title": "账号与数据管理",
           "width": 1104,
           "height": 72
         }
@@ -2088,7 +2098,7 @@
           "height": 510
         },
         {
-          "title": "八步项目导航",
+          "title": "账号与数据管理",
           "width": 1104,
           "height": 72
         }
@@ -2109,7 +2119,7 @@
           "height": 514
         },
         {
-          "title": "八步项目导航",
+          "title": "账号与数据管理",
           "width": 1104,
           "height": 72
         }
@@ -2130,7 +2140,7 @@
           "height": 514
         },
         {
-          "title": "八步项目导航",
+          "title": "账号与数据管理",
           "width": 1104,
           "height": 72
         }
@@ -2151,7 +2161,7 @@
           "height": 514
         },
         {
-          "title": "八步项目导航",
+          "title": "账号与数据管理",
           "width": 1104,
           "height": 72
         }
@@ -2172,7 +2182,7 @@
           "height": 514
         },
         {
-          "title": "八步项目导航",
+          "title": "账号与数据管理",
           "width": 1104,
           "height": 72
         }
@@ -2193,7 +2203,7 @@
           "height": 514
         },
         {
-          "title": "八步项目导航",
+          "title": "账号与数据管理",
           "width": 1104,
           "height": 72
         }
@@ -2214,7 +2224,7 @@
           "height": 514
         },
         {
-          "title": "八步项目导航",
+          "title": "账号与数据管理",
           "width": 1104,
           "height": 72
         }
@@ -2235,7 +2245,7 @@
           "height": 514
         },
         {
-          "title": "八步项目导航",
+          "title": "账号与数据管理",
           "width": 1104,
           "height": 72
         }
@@ -2256,7 +2266,7 @@
           "height": 514
         },
         {
-          "title": "八步项目导航",
+          "title": "账号与数据管理",
           "width": 1104,
           "height": 72
         }
@@ -2277,7 +2287,7 @@
           "height": 514
         },
         {
-          "title": "八步项目导航",
+          "title": "账号与数据管理",
           "width": 1104,
           "height": 72
         }
@@ -2298,7 +2308,7 @@
           "height": 514
         },
         {
-          "title": "八步项目导航",
+          "title": "账号与数据管理",
           "width": 1104,
           "height": 72
         }
@@ -2319,7 +2329,7 @@
           "height": 514
         },
         {
-          "title": "八步项目导航",
+          "title": "账号与数据管理",
           "width": 1104,
           "height": 72
         }
@@ -2340,7 +2350,7 @@
           "height": 514
         },
         {
-          "title": "八步项目导航",
+          "title": "账号与数据管理",
           "width": 1104,
           "height": 72
         }
@@ -2361,7 +2371,7 @@
           "height": 514
         },
         {
-          "title": "八步项目导航",
+          "title": "账号与数据管理",
           "width": 1104,
           "height": 72
         }
@@ -2382,7 +2392,7 @@
           "height": 514
         },
         {
-          "title": "八步项目导航",
+          "title": "账号与数据管理",
           "width": 1104,
           "height": 72
         }
@@ -2403,7 +2413,7 @@
           "height": 514
         },
         {
-          "title": "八步项目导航",
+          "title": "账号与数据管理",
           "width": 1104,
           "height": 72
         }
@@ -2424,7 +2434,7 @@
           "height": 514
         },
         {
-          "title": "八步项目导航",
+          "title": "账号与数据管理",
           "width": 1104,
           "height": 72
         }
@@ -2445,7 +2455,7 @@
           "height": 514
         },
         {
-          "title": "八步项目导航",
+          "title": "账号与数据管理",
           "width": 1104,
           "height": 72
         }
@@ -3019,7 +3029,7 @@
       "height": 1020,
       "panels": [
         {
-          "title": "八步项目导航",
+          "title": "投资评估流程",
           "width": 1104,
           "height": 72
         },
@@ -3050,7 +3060,7 @@
       "height": 1020,
       "panels": [
         {
-          "title": "八步项目导航",
+          "title": "投资评估流程",
           "width": 1104,
           "height": 72
         },
@@ -3081,7 +3091,7 @@
       "height": 1020,
       "panels": [
         {
-          "title": "八步项目导航",
+          "title": "品牌合作流程",
           "width": 1104,
           "height": 72
         },
@@ -3112,7 +3122,7 @@
       "height": 1020,
       "panels": [
         {
-          "title": "八步项目导航",
+          "title": "品牌合作流程",
           "width": 1104,
           "height": 72
         },
@@ -3143,7 +3153,7 @@
       "height": 1020,
       "panels": [
         {
-          "title": "八步项目导航",
+          "title": "品牌合作流程",
           "width": 1104,
           "height": 72
         },
@@ -3174,7 +3184,7 @@
       "height": 1020,
       "panels": [
         {
-          "title": "八步项目导航",
+          "title": "艺人工作流程",
           "width": 1104,
           "height": 72
         },
@@ -3202,10 +3212,10 @@
       "title": "城市巡演机会与需求信号",
       "role": "A",
       "width": 1360,
-      "height": 1020,
+      "height": 1025,
       "panels": [
         {
-          "title": "八步项目导航",
+          "title": "艺人工作流程",
           "width": 1104,
           "height": 72
         },
@@ -3236,7 +3246,7 @@
       "height": 1020,
       "panels": [
         {
-          "title": "八步项目导航",
+          "title": "政府文旅流程",
           "width": 1104,
           "height": 72
         },
@@ -3267,7 +3277,7 @@
       "height": 1020,
       "panels": [
         {
-          "title": "八步项目导航",
+          "title": "观众服务流程",
           "width": 1104,
           "height": 72
         },
@@ -3298,7 +3308,7 @@
       "height": 1020,
       "panels": [
         {
-          "title": "八步项目导航",
+          "title": "观众服务流程",
           "width": 1104,
           "height": 72
         },
@@ -3329,7 +3339,7 @@
       "height": 1020,
       "panels": [
         {
-          "title": "八步项目导航",
+          "title": "观众服务流程",
           "width": 1104,
           "height": 72
         },
@@ -3360,7 +3370,7 @@
       "height": 1020,
       "panels": [
         {
-          "title": "八步项目导航",
+          "title": "观众服务流程",
           "width": 1104,
           "height": 72
         },
@@ -3391,7 +3401,7 @@
       "height": 1020,
       "panels": [
         {
-          "title": "八步项目导航",
+          "title": "观众服务流程",
           "width": 1104,
           "height": 72
         },
@@ -3422,7 +3432,7 @@
       "height": 1020,
       "panels": [
         {
-          "title": "八步项目导航",
+          "title": "账号与数据管理",
           "width": 1104,
           "height": 72
         },
@@ -3453,7 +3463,7 @@
       "height": 1020,
       "panels": [
         {
-          "title": "八步项目导航",
+          "title": "数据调用与权限",
           "width": 1104,
           "height": 72
         },
@@ -3514,7 +3524,7 @@
       "height": 1020,
       "panels": [
         {
-          "title": "八步项目导航",
+          "title": "数据调用与权限",
           "width": 1104,
           "height": 72
         },
@@ -3921,7 +3931,7 @@
       "height": 1020,
       "panels": [
         {
-          "title": "八步项目导航",
+          "title": "投资评估流程",
           "width": 1104,
           "height": 72
         },
@@ -3957,7 +3967,7 @@
       "height": 1020,
       "panels": [
         {
-          "title": "八步项目导航",
+          "title": "品牌合作流程",
           "width": 1104,
           "height": 72
         },
@@ -3993,7 +4003,7 @@
       "height": 1020,
       "panels": [
         {
-          "title": "八步项目导航",
+          "title": "政府文旅流程",
           "width": 1104,
           "height": 72
         },
@@ -4029,7 +4039,7 @@
       "height": 1020,
       "panels": [
         {
-          "title": "八步项目导航",
+          "title": "艺人工作流程",
           "width": 1104,
           "height": 72
         },
@@ -4065,7 +4075,7 @@
       "height": 1020,
       "panels": [
         {
-          "title": "八步项目导航",
+          "title": "观众服务流程",
           "width": 1104,
           "height": 72
         },
@@ -4101,7 +4111,7 @@
       "height": 1020,
       "panels": [
         {
-          "title": "八步项目导航",
+          "title": "账号与数据管理",
           "width": 1104,
           "height": 72
         },
@@ -4137,7 +4147,7 @@
       "height": 1020,
       "panels": [
         {
-          "title": "八步项目导航",
+          "title": "数据调用与权限",
           "width": 1104,
           "height": 72
         },
@@ -4347,7 +4357,7 @@
       "height": 1020,
       "panels": [
         {
-          "title": "八步项目导航",
+          "title": "投资评估流程",
           "width": 1104,
           "height": 72
         },
@@ -4367,6 +4377,297 @@
           "height": 122
         }
       ]
+    },
+    {
+      "id": "nro002e",
+      "code": "A11",
+      "path": "a11",
+      "title": "还没有演出项目？从这里开始",
+      "role": "A",
+      "width": 1360,
+      "height": 940,
+      "panels": [
+        {
+          "title": "锐音场",
+          "width": 204,
+          "height": 940
+        },
+        {
+          "title": "第一次使用锐音场",
+          "width": 537,
+          "height": 340
+        },
+        {
+          "title": "先决定你想做什么",
+          "width": 537,
+          "height": 340
+        },
+        {
+          "title": "选择入驻方式",
+          "width": 1096,
+          "height": 153
+        }
+      ]
+    },
+    {
+      "id": "nro005c",
+      "code": "A12",
+      "path": "a12",
+      "title": "你的艺名是什么？",
+      "role": "A",
+      "width": 1360,
+      "height": 940,
+      "panels": [
+        {
+          "title": "锐音场",
+          "width": 204,
+          "height": 940
+        },
+        {
+          "title": "艺人名片 · 你的艺名是什么？",
+          "width": 770,
+          "height": 557
+        }
+      ]
+    },
+    {
+      "id": "nro008a",
+      "code": "A13",
+      "path": "a13",
+      "title": "找适合第一次投递的演出",
+      "role": "A",
+      "width": 1360,
+      "height": 940,
+      "panels": [
+        {
+          "title": "锐音场",
+          "width": 204,
+          "height": 940
+        },
+        {
+          "title": "筛选想去的演出",
+          "width": 537,
+          "height": 340
+        },
+        {
+          "title": "公开招募列表",
+          "width": 537,
+          "height": 340
+        },
+        {
+          "title": "正在招募",
+          "width": 1096,
+          "height": 153
+        }
+      ]
+    },
+    {
+      "id": "nro00b8",
+      "code": "A14",
+      "path": "a14",
+      "title": "先看清条件，再决定要不要投",
+      "role": "A",
+      "width": 1360,
+      "height": 940,
+      "panels": [
+        {
+          "title": "锐音场",
+          "width": 204,
+          "height": 940
+        },
+        {
+          "title": "先核对四件事",
+          "width": 537,
+          "height": 340
+        },
+        {
+          "title": "我能不能报名",
+          "width": 537,
+          "height": 340
+        },
+        {
+          "title": "公开简章 · 详情版式",
+          "width": 1096,
+          "height": 153
+        }
+      ]
+    },
+    {
+      "id": "nro00e6",
+      "code": "A15",
+      "path": "a15",
+      "title": "这份投递，主办方会看到什么",
+      "role": "A",
+      "width": 1360,
+      "height": 940,
+      "panels": [
+        {
+          "title": "锐音场",
+          "width": 204,
+          "height": 940
+        },
+        {
+          "title": "这次演出我能提供",
+          "width": 537,
+          "height": 340
+        },
+        {
+          "title": "最后核对",
+          "width": 537,
+          "height": 340
+        },
+        {
+          "title": "发送预览 · 仅本场主办方可见",
+          "width": 1096,
+          "height": 153
+        }
+      ]
+    },
+    {
+      "id": "nro0114",
+      "code": "A16",
+      "path": "a16",
+      "title": "投出之后，知道进展，也能继续找",
+      "role": "A",
+      "width": 1360,
+      "height": 940,
+      "panels": [
+        {
+          "title": "锐音场",
+          "width": 204,
+          "height": 940
+        },
+        {
+          "title": "申请回执与进度",
+          "width": 537,
+          "height": 340
+        },
+        {
+          "title": "等不到回复怎么办",
+          "width": 537,
+          "height": 340
+        },
+        {
+          "title": "申请状态 · 回执版式",
+          "width": 1096,
+          "height": 153
+        }
+      ]
+    },
+    {
+      "id": "nro0142",
+      "code": "B41",
+      "path": "b41",
+      "title": "把一个演出需求开放给新人",
+      "role": "B",
+      "width": 1360,
+      "height": 940,
+      "panels": [
+        {
+          "title": "锐音场",
+          "width": 204,
+          "height": 940
+        },
+        {
+          "title": "发布前",
+          "width": 537,
+          "height": 340
+        },
+        {
+          "title": "处理收到的申请",
+          "width": 537,
+          "height": 340
+        },
+        {
+          "title": "招募工作台",
+          "width": 1096,
+          "height": 153
+        }
+      ]
+    },
+    {
+      "id": "npc0035",
+      "code": "A12a",
+      "path": "a12a",
+      "title": "你平时在哪个城市演出？",
+      "role": "A",
+      "width": 1360,
+      "height": 940,
+      "panels": [
+        {
+          "title": "锐音场",
+          "width": 204,
+          "height": 940
+        },
+        {
+          "title": "艺人名片 · 你平时在哪个城市演出？",
+          "width": 770,
+          "height": 557
+        }
+      ]
+    },
+    {
+      "id": "npc0050",
+      "code": "A12b",
+      "path": "a12b",
+      "title": "你通常怎么演？",
+      "role": "A",
+      "width": 1360,
+      "height": 940,
+      "panels": [
+        {
+          "title": "锐音场",
+          "width": 204,
+          "height": 940
+        },
+        {
+          "title": "艺人名片 · 你通常怎么演？",
+          "width": 770,
+          "height": 557
+        }
+      ]
+    },
+    {
+      "id": "npc006d",
+      "code": "A12c",
+      "path": "a12c",
+      "title": "有一段演出或排练可以分享吗？",
+      "role": "A",
+      "width": 1360,
+      "height": 940,
+      "panels": [
+        {
+          "title": "锐音场",
+          "width": 204,
+          "height": 940
+        },
+        {
+          "title": "艺人名片 · 有一段演出或排练可以分享吗？",
+          "width": 770,
+          "height": 557
+        }
+      ]
+    },
+    {
+      "id": "npc0089",
+      "code": "A12d",
+      "path": "a12d",
+      "title": "确认你的艺人名片",
+      "role": "A",
+      "width": 1360,
+      "height": 940,
+      "panels": [
+        {
+          "title": "锐音场",
+          "width": 204,
+          "height": 940
+        },
+        {
+          "title": "艺人名片 · 确认你的艺人名片",
+          "width": 770,
+          "height": 557
+        }
+      ]
     }
   ],
   "mobile": [
@@ -4377,7 +4678,7 @@
       "title": "首页 · 开始一个意向",
       "role": "B",
       "width": 390,
-      "height": 844,
+      "height": 912,
       "panels": [
         {
           "title": "从一个想法开始",
@@ -4622,7 +4923,7 @@
           "height": 77
         },
         {
-          "title": "八步项目导航",
+          "title": "投资评估流程",
           "width": 354,
           "height": 116
         }
@@ -4663,7 +4964,7 @@
           "height": 95
         },
         {
-          "title": "八步项目导航",
+          "title": "投资评估流程",
           "width": 354,
           "height": 116
         }
@@ -4689,7 +4990,7 @@
           "height": 70
         },
         {
-          "title": "八步项目导航",
+          "title": "投资评估流程",
           "width": 354,
           "height": 116
         }
@@ -4715,7 +5016,7 @@
           "height": 131
         },
         {
-          "title": "八步项目导航",
+          "title": "投资评估流程",
           "width": 354,
           "height": 116
         }
@@ -4731,9 +5032,9 @@
       "height": 968,
       "panels": [
         {
-          "title": "本角色下一步",
+          "title": "找合作候选",
           "width": 354,
-          "height": 178
+          "height": 218
         },
         {
           "title": "合作候选",
@@ -4751,7 +5052,7 @@
           "height": 77
         },
         {
-          "title": "八步项目导航",
+          "title": "品牌合作流程",
           "width": 354,
           "height": 116
         }
@@ -4792,7 +5093,7 @@
           "height": 95
         },
         {
-          "title": "八步项目导航",
+          "title": "品牌合作流程",
           "width": 354,
           "height": 116
         }
@@ -4818,7 +5119,7 @@
           "height": 70
         },
         {
-          "title": "八步项目导航",
+          "title": "品牌合作流程",
           "width": 354,
           "height": 116
         }
@@ -4844,7 +5145,7 @@
           "height": 131
         },
         {
-          "title": "八步项目导航",
+          "title": "品牌合作流程",
           "width": 354,
           "height": 116
         }
@@ -4880,7 +5181,7 @@
           "height": 77
         },
         {
-          "title": "八步项目导航",
+          "title": "政府文旅流程",
           "width": 354,
           "height": 116
         }
@@ -4921,7 +5222,7 @@
           "height": 95
         },
         {
-          "title": "八步项目导航",
+          "title": "政府文旅流程",
           "width": 354,
           "height": 116
         }
@@ -4947,7 +5248,7 @@
           "height": 70
         },
         {
-          "title": "八步项目导航",
+          "title": "政府文旅流程",
           "width": 354,
           "height": 116
         }
@@ -4973,7 +5274,7 @@
           "height": 131
         },
         {
-          "title": "八步项目导航",
+          "title": "政府文旅流程",
           "width": 354,
           "height": 116
         }
@@ -5009,7 +5310,7 @@
           "height": 77
         },
         {
-          "title": "八步项目导航",
+          "title": "艺人工作流程",
           "width": 354,
           "height": 116
         }
@@ -5050,7 +5351,7 @@
           "height": 95
         },
         {
-          "title": "八步项目导航",
+          "title": "艺人工作流程",
           "width": 354,
           "height": 116
         }
@@ -5076,7 +5377,7 @@
           "height": 70
         },
         {
-          "title": "八步项目导航",
+          "title": "艺人工作流程",
           "width": 354,
           "height": 116
         }
@@ -5102,7 +5403,7 @@
           "height": 131
         },
         {
-          "title": "八步项目导航",
+          "title": "艺人工作流程",
           "width": 354,
           "height": 116
         }
@@ -5138,7 +5439,7 @@
           "height": 77
         },
         {
-          "title": "八步项目导航",
+          "title": "观众服务流程",
           "width": 354,
           "height": 116
         }
@@ -5179,7 +5480,7 @@
           "height": 95
         },
         {
-          "title": "八步项目导航",
+          "title": "观众服务流程",
           "width": 354,
           "height": 116
         }
@@ -5205,7 +5506,7 @@
           "height": 70
         },
         {
-          "title": "八步项目导航",
+          "title": "观众服务流程",
           "width": 354,
           "height": 116
         }
@@ -5231,7 +5532,7 @@
           "height": 131
         },
         {
-          "title": "八步项目导航",
+          "title": "观众服务流程",
           "width": 354,
           "height": 116
         }
@@ -5257,7 +5558,7 @@
           "height": 93
         },
         {
-          "title": "八步项目导航",
+          "title": "账号访问指引",
           "width": 354,
           "height": 116
         }
@@ -5278,7 +5579,7 @@
           "height": 321
         },
         {
-          "title": "八步项目导航",
+          "title": "账号访问指引",
           "width": 354,
           "height": 116
         }
@@ -5294,7 +5595,7 @@
       "height": 1120,
       "panels": [
         {
-          "title": "八步项目导航",
+          "title": "投资评估流程",
           "width": 354,
           "height": 116
         },
@@ -5335,7 +5636,7 @@
           "height": 85
         },
         {
-          "title": "八步项目导航",
+          "title": "品牌合作流程",
           "width": 354,
           "height": 116
         }
@@ -5361,7 +5662,7 @@
           "height": 85
         },
         {
-          "title": "八步项目导航",
+          "title": "政府文旅流程",
           "width": 354,
           "height": 116
         }
@@ -5387,7 +5688,7 @@
           "height": 85
         },
         {
-          "title": "八步项目导航",
+          "title": "艺人工作流程",
           "width": 354,
           "height": 116
         }
@@ -5413,7 +5714,7 @@
           "height": 85
         },
         {
-          "title": "八步项目导航",
+          "title": "观众服务流程",
           "width": 354,
           "height": 116
         }
@@ -5481,7 +5782,7 @@
       "height": 844,
       "panels": [
         {
-          "title": "先获得资料与下一步，不必现在确认场馆、",
+          "title": "可一次口述场馆、日期、人数、票档与费用。",
           "width": 354,
           "height": 76
         }
@@ -5523,7 +5824,7 @@
           "height": 214
         },
         {
-          "title": "八步项目导航",
+          "title": "投资评估流程",
           "width": 354,
           "height": 116
         }
@@ -5549,7 +5850,7 @@
           "height": 214
         },
         {
-          "title": "八步项目导航",
+          "title": "品牌合作流程",
           "width": 354,
           "height": 116
         }
@@ -5575,7 +5876,7 @@
           "height": 214
         },
         {
-          "title": "八步项目导航",
+          "title": "政府文旅流程",
           "width": 354,
           "height": 116
         }
@@ -5601,7 +5902,7 @@
           "height": 214
         },
         {
-          "title": "八步项目导航",
+          "title": "艺人工作流程",
           "width": 354,
           "height": 116
         }
@@ -5627,7 +5928,7 @@
           "height": 214
         },
         {
-          "title": "八步项目导航",
+          "title": "观众服务流程",
           "width": 354,
           "height": 116
         }
@@ -5658,7 +5959,7 @@
           "height": 102
         },
         {
-          "title": "八步项目导航",
+          "title": "账号与数据管理",
           "width": 354,
           "height": 116
         }
@@ -6093,7 +6394,7 @@
           "height": 75
         },
         {
-          "title": "八步项目导航",
+          "title": "账号与数据管理",
           "width": 354,
           "height": 116
         }
@@ -6109,7 +6410,7 @@
       "height": 1120,
       "panels": [
         {
-          "title": "八步项目导航",
+          "title": "投资评估流程",
           "width": 354,
           "height": 116
         },
@@ -6137,17 +6438,17 @@
       "title": "品牌受众匹配与合作筛选",
       "role": "BR",
       "width": 390,
-      "height": 1120,
+      "height": 1164,
       "panels": [
         {
-          "title": "八步项目导航",
+          "title": "品牌合作流程",
           "width": 354,
           "height": 116
         },
         {
           "title": "所需资料 · 点选优先，缺项可存草稿",
           "width": 354,
-          "height": 218
+          "height": 262
         },
         {
           "title": "结果、证据与下一步处理",
@@ -6168,15 +6469,15 @@
       "title": "艺人资料作品与粉丝活动",
       "role": "A",
       "width": 390,
-      "height": 1120,
+      "height": 1184,
       "panels": [
         {
-          "title": "八步项目导航",
+          "title": "艺人工作流程",
           "width": 354,
           "height": 116
         },
         {
-          "title": "所需资料 · 点选优先，缺项可存草稿",
+          "title": "我的艺人资料 · 未关联也可自行填写",
           "width": 354,
           "height": 218
         },
@@ -6202,7 +6503,7 @@
       "height": 1120,
       "panels": [
         {
-          "title": "八步项目导航",
+          "title": "政府文旅流程",
           "width": 354,
           "height": 116
         },
@@ -6233,7 +6534,7 @@
       "height": 1120,
       "panels": [
         {
-          "title": "八步项目导航",
+          "title": "观众服务流程",
           "width": 354,
           "height": 116
         },
@@ -6264,7 +6565,7 @@
       "height": 1120,
       "panels": [
         {
-          "title": "八步项目导航",
+          "title": "观众服务流程",
           "width": 354,
           "height": 116
         },
@@ -6331,7 +6632,7 @@
           "height": 94
         },
         {
-          "title": "八步项目导航",
+          "title": "账号与数据管理",
           "width": 354,
           "height": 116
         }
@@ -6492,7 +6793,7 @@
           "height": 86
         },
         {
-          "title": "八步项目导航",
+          "title": "账号与数据管理",
           "width": 354,
           "height": 116
         }
@@ -6533,7 +6834,7 @@
           "height": 86
         },
         {
-          "title": "八步项目导航",
+          "title": "账号与数据管理",
           "width": 354,
           "height": 116
         }
@@ -6574,7 +6875,7 @@
           "height": 86
         },
         {
-          "title": "八步项目导航",
+          "title": "账号与数据管理",
           "width": 354,
           "height": 116
         }
@@ -6605,7 +6906,7 @@
           "height": 105
         },
         {
-          "title": "八步项目导航",
+          "title": "账号与数据管理",
           "width": 354,
           "height": 116
         }
@@ -6646,7 +6947,7 @@
           "height": 92
         },
         {
-          "title": "八步项目导航",
+          "title": "账号与数据管理",
           "width": 354,
           "height": 116
         }
@@ -6687,7 +6988,7 @@
           "height": 92
         },
         {
-          "title": "八步项目导航",
+          "title": "账号与数据管理",
           "width": 354,
           "height": 116
         }
@@ -6728,7 +7029,7 @@
           "height": 92
         },
         {
-          "title": "八步项目导航",
+          "title": "账号与数据管理",
           "width": 354,
           "height": 116
         }
@@ -6769,7 +7070,7 @@
           "height": 92
         },
         {
-          "title": "八步项目导航",
+          "title": "账号与数据管理",
           "width": 354,
           "height": 116
         }
@@ -6810,7 +7111,7 @@
           "height": 92
         },
         {
-          "title": "八步项目导航",
+          "title": "账号与数据管理",
           "width": 354,
           "height": 116
         }
@@ -6851,7 +7152,7 @@
           "height": 92
         },
         {
-          "title": "八步项目导航",
+          "title": "账号与数据管理",
           "width": 354,
           "height": 116
         }
@@ -6892,7 +7193,7 @@
           "height": 92
         },
         {
-          "title": "八步项目导航",
+          "title": "账号与数据管理",
           "width": 354,
           "height": 116
         }
@@ -6933,7 +7234,7 @@
           "height": 92
         },
         {
-          "title": "八步项目导航",
+          "title": "账号与数据管理",
           "width": 354,
           "height": 116
         }
@@ -6974,7 +7275,7 @@
           "height": 92
         },
         {
-          "title": "八步项目导航",
+          "title": "账号与数据管理",
           "width": 354,
           "height": 116
         }
@@ -7015,7 +7316,7 @@
           "height": 92
         },
         {
-          "title": "八步项目导航",
+          "title": "账号与数据管理",
           "width": 354,
           "height": 116
         }
@@ -7056,7 +7357,7 @@
           "height": 92
         },
         {
-          "title": "八步项目导航",
+          "title": "账号与数据管理",
           "width": 354,
           "height": 116
         }
@@ -7097,7 +7398,7 @@
           "height": 92
         },
         {
-          "title": "八步项目导航",
+          "title": "账号与数据管理",
           "width": 354,
           "height": 116
         }
@@ -7138,7 +7439,7 @@
           "height": 92
         },
         {
-          "title": "八步项目导航",
+          "title": "账号与数据管理",
           "width": 354,
           "height": 116
         }
@@ -7179,7 +7480,7 @@
           "height": 92
         },
         {
-          "title": "八步项目导航",
+          "title": "账号与数据管理",
           "width": 354,
           "height": 116
         }
@@ -7220,7 +7521,7 @@
           "height": 92
         },
         {
-          "title": "八步项目导航",
+          "title": "账号与数据管理",
           "width": 354,
           "height": 116
         }
@@ -7261,7 +7562,7 @@
           "height": 92
         },
         {
-          "title": "八步项目导航",
+          "title": "账号与数据管理",
           "width": 354,
           "height": 116
         }
@@ -7302,7 +7603,7 @@
           "height": 92
         },
         {
-          "title": "八步项目导航",
+          "title": "账号与数据管理",
           "width": 354,
           "height": 116
         }
@@ -7380,7 +7681,7 @@
           "height": 108
         },
         {
-          "title": "新账号信息",
+          "title": "新账号信息 · 艺人资料可选",
           "width": 354,
           "height": 313
         },
@@ -7390,7 +7691,7 @@
           "height": 74
         },
         {
-          "title": "八步项目导航",
+          "title": "账号与数据管理",
           "width": 354,
           "height": 116
         }
@@ -7416,7 +7717,7 @@
           "height": 186
         },
         {
-          "title": "八步项目导航",
+          "title": "账号与数据管理",
           "width": 354,
           "height": 116
         }
@@ -7442,7 +7743,7 @@
           "height": 135
         },
         {
-          "title": "八步项目导航",
+          "title": "账号与数据管理",
           "width": 354,
           "height": 116
         }
@@ -7985,7 +8286,7 @@
       "height": 1120,
       "panels": [
         {
-          "title": "八步项目导航",
+          "title": "投资评估流程",
           "width": 354,
           "height": 116
         },
@@ -8016,7 +8317,7 @@
       "height": 1120,
       "panels": [
         {
-          "title": "八步项目导航",
+          "title": "投资评估流程",
           "width": 354,
           "height": 116
         },
@@ -8047,7 +8348,7 @@
       "height": 1120,
       "panels": [
         {
-          "title": "八步项目导航",
+          "title": "品牌合作流程",
           "width": 354,
           "height": 116
         },
@@ -8078,7 +8379,7 @@
       "height": 1120,
       "panels": [
         {
-          "title": "八步项目导航",
+          "title": "品牌合作流程",
           "width": 354,
           "height": 116
         },
@@ -8109,7 +8410,7 @@
       "height": 1120,
       "panels": [
         {
-          "title": "八步项目导航",
+          "title": "品牌合作流程",
           "width": 354,
           "height": 116
         },
@@ -8140,7 +8441,7 @@
       "height": 1120,
       "panels": [
         {
-          "title": "八步项目导航",
+          "title": "艺人工作流程",
           "width": 354,
           "height": 116
         },
@@ -8168,10 +8469,10 @@
       "title": "城市巡演机会与需求信号",
       "role": "A",
       "width": 390,
-      "height": 1120,
+      "height": 1184,
       "panels": [
         {
-          "title": "八步项目导航",
+          "title": "艺人工作流程",
           "width": 354,
           "height": 116
         },
@@ -8202,7 +8503,7 @@
       "height": 1120,
       "panels": [
         {
-          "title": "八步项目导航",
+          "title": "政府文旅流程",
           "width": 354,
           "height": 116
         },
@@ -8233,7 +8534,7 @@
       "height": 1120,
       "panels": [
         {
-          "title": "八步项目导航",
+          "title": "观众服务流程",
           "width": 354,
           "height": 116
         },
@@ -8264,7 +8565,7 @@
       "height": 1120,
       "panels": [
         {
-          "title": "八步项目导航",
+          "title": "观众服务流程",
           "width": 354,
           "height": 116
         },
@@ -8295,7 +8596,7 @@
       "height": 1120,
       "panels": [
         {
-          "title": "八步项目导航",
+          "title": "观众服务流程",
           "width": 354,
           "height": 116
         },
@@ -8326,7 +8627,7 @@
       "height": 1120,
       "panels": [
         {
-          "title": "八步项目导航",
+          "title": "观众服务流程",
           "width": 354,
           "height": 116
         },
@@ -8357,7 +8658,7 @@
       "height": 1120,
       "panels": [
         {
-          "title": "八步项目导航",
+          "title": "观众服务流程",
           "width": 354,
           "height": 116
         },
@@ -8388,7 +8689,7 @@
       "height": 1120,
       "panels": [
         {
-          "title": "八步项目导航",
+          "title": "账号与数据管理",
           "width": 354,
           "height": 116
         },
@@ -8418,11 +8719,6 @@
       "width": 390,
       "height": 1560,
       "panels": [
-        {
-          "title": "八步项目导航",
-          "width": 354,
-          "height": 116
-        },
         {
           "title": "页面／抽屉 → 上下文快照",
           "width": 354,
@@ -8479,11 +8775,6 @@
       "width": 390,
       "height": 1560,
       "panels": [
-        {
-          "title": "八步项目导航",
-          "width": 354,
-          "height": 116
-        },
         {
           "title": "调用前检查范围，调用后检查回执",
           "width": 354,
@@ -8897,7 +9188,7 @@
       "height": 1120,
       "panels": [
         {
-          "title": "八步项目导航",
+          "title": "投资评估流程",
           "width": 354,
           "height": 116
         },
@@ -8933,7 +9224,7 @@
       "height": 1120,
       "panels": [
         {
-          "title": "八步项目导航",
+          "title": "品牌合作流程",
           "width": 354,
           "height": 116
         },
@@ -8969,7 +9260,7 @@
       "height": 1120,
       "panels": [
         {
-          "title": "八步项目导航",
+          "title": "政府文旅流程",
           "width": 354,
           "height": 116
         },
@@ -9005,7 +9296,7 @@
       "height": 1120,
       "panels": [
         {
-          "title": "八步项目导航",
+          "title": "艺人工作流程",
           "width": 354,
           "height": 116
         },
@@ -9041,7 +9332,7 @@
       "height": 1120,
       "panels": [
         {
-          "title": "八步项目导航",
+          "title": "观众服务流程",
           "width": 354,
           "height": 116
         },
@@ -9077,7 +9368,7 @@
       "height": 1120,
       "panels": [
         {
-          "title": "八步项目导航",
+          "title": "账号与数据管理",
           "width": 354,
           "height": 116
         },
@@ -9112,11 +9403,6 @@
       "width": 390,
       "height": 1560,
       "panels": [
-        {
-          "title": "八步项目导航",
-          "width": 354,
-          "height": 116
-        },
         {
           "title": "页面／抽屉 → 上下文快照",
           "width": 354,
@@ -9323,7 +9609,7 @@
       "height": 1120,
       "panels": [
         {
-          "title": "八步项目导航",
+          "title": "投资评估流程",
           "width": 354,
           "height": 116
         },
@@ -9420,6 +9706,242 @@
           "title": "附件仅在上传成功后用于整理。",
           "width": 354,
           "height": 91
+        }
+      ]
+    },
+    {
+      "id": "nro0167",
+      "code": "A11",
+      "path": "a11",
+      "title": "还没有演出项目？从这里开始",
+      "role": "A",
+      "width": 390,
+      "height": 1056,
+      "panels": [
+        {
+          "title": "第一次使用锐音场",
+          "width": 354,
+          "height": 239
+        },
+        {
+          "title": "先决定你想做什么",
+          "width": 354,
+          "height": 259
+        },
+        {
+          "title": "选择入驻方式",
+          "width": 354,
+          "height": 188
+        }
+      ]
+    },
+    {
+      "id": "nro0184",
+      "code": "A12",
+      "path": "a12",
+      "title": "你的艺名是什么？",
+      "role": "A",
+      "width": 390,
+      "height": 844,
+      "panels": [
+        {
+          "title": "艺人名片 · 你的艺名是什么？",
+          "width": 354,
+          "height": 557
+        }
+      ]
+    },
+    {
+      "id": "nro01a1",
+      "code": "A13",
+      "path": "a13",
+      "title": "找适合第一次投递的演出",
+      "role": "A",
+      "width": 390,
+      "height": 1076,
+      "panels": [
+        {
+          "title": "筛选想去的演出",
+          "width": 354,
+          "height": 259
+        },
+        {
+          "title": "公开招募列表",
+          "width": 354,
+          "height": 259
+        },
+        {
+          "title": "正在招募",
+          "width": 354,
+          "height": 188
+        }
+      ]
+    },
+    {
+      "id": "nro01be",
+      "code": "A14",
+      "path": "a14",
+      "title": "先看清条件，再决定要不要投",
+      "role": "A",
+      "width": 390,
+      "height": 1076,
+      "panels": [
+        {
+          "title": "先核对四件事",
+          "width": 354,
+          "height": 259
+        },
+        {
+          "title": "我能不能报名",
+          "width": 354,
+          "height": 259
+        },
+        {
+          "title": "公开简章 · 详情版式",
+          "width": 354,
+          "height": 188
+        }
+      ]
+    },
+    {
+      "id": "nro01db",
+      "code": "A15",
+      "path": "a15",
+      "title": "这份投递，主办方会看到什么",
+      "role": "A",
+      "width": 390,
+      "height": 1076,
+      "panels": [
+        {
+          "title": "这次演出我能提供",
+          "width": 354,
+          "height": 259
+        },
+        {
+          "title": "最后核对",
+          "width": 354,
+          "height": 259
+        },
+        {
+          "title": "发送预览 · 仅本场主办方可见",
+          "width": 354,
+          "height": 188
+        }
+      ]
+    },
+    {
+      "id": "nro01f8",
+      "code": "A16",
+      "path": "a16",
+      "title": "投出之后，知道进展，也能继续找",
+      "role": "A",
+      "width": 390,
+      "height": 1096,
+      "panels": [
+        {
+          "title": "申请回执与进度",
+          "width": 354,
+          "height": 259
+        },
+        {
+          "title": "等不到回复怎么办",
+          "width": 354,
+          "height": 279
+        },
+        {
+          "title": "申请状态 · 回执版式",
+          "width": 354,
+          "height": 188
+        }
+      ]
+    },
+    {
+      "id": "nro0215",
+      "code": "B41",
+      "path": "b41",
+      "title": "把一个演出需求开放给新人",
+      "role": "B",
+      "width": 390,
+      "height": 1116,
+      "panels": [
+        {
+          "title": "发布前",
+          "width": 354,
+          "height": 279
+        },
+        {
+          "title": "处理收到的申请",
+          "width": 354,
+          "height": 279
+        },
+        {
+          "title": "招募工作台",
+          "width": 354,
+          "height": 188
+        }
+      ]
+    },
+    {
+      "id": "npc00b4",
+      "code": "A12a",
+      "path": "a12a",
+      "title": "你平时在哪个城市演出？",
+      "role": "A",
+      "width": 390,
+      "height": 844,
+      "panels": [
+        {
+          "title": "艺人名片 · 你平时在哪个城市演出？",
+          "width": 354,
+          "height": 557
+        }
+      ]
+    },
+    {
+      "id": "npc00ca",
+      "code": "A12b",
+      "path": "a12b",
+      "title": "你通常怎么演？",
+      "role": "A",
+      "width": 390,
+      "height": 844,
+      "panels": [
+        {
+          "title": "艺人名片 · 你通常怎么演？",
+          "width": 354,
+          "height": 557
+        }
+      ]
+    },
+    {
+      "id": "npc00e2",
+      "code": "A12c",
+      "path": "a12c",
+      "title": "有一段演出或排练可以分享吗？",
+      "role": "A",
+      "width": 390,
+      "height": 844,
+      "panels": [
+        {
+          "title": "艺人名片 · 有一段演出或排练可以分享吗？",
+          "width": 354,
+          "height": 557
+        }
+      ]
+    },
+    {
+      "id": "npc00f9",
+      "code": "A12d",
+      "path": "a12d",
+      "title": "确认你的艺人名片",
+      "role": "A",
+      "width": 390,
+      "height": 844,
+      "panels": [
+        {
+          "title": "艺人名片 · 确认你的艺人名片",
+          "width": 354,
+          "height": 557
         }
       ]
     }

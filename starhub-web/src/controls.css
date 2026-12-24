@@ -1,0 +1,29 @@
+/* Keep native buttons from falling back to the browser's square grey control. */
+:root {
+  --control-radius: 12px;
+}
+
+:where(button, input[type="button"], input[type="submit"], input[type="reset"], [role="button"]) {
+  border-radius: var(--control-radius);
+}
+
+:where(button:not([class]), input[type="button"], input[type="submit"], input[type="reset"]) {
+  appearance: none;
+  font: inherit;
+  padding: 6px 12px;
+  color: var(--text, #263547);
+  background: #f4f7fd;
+  border: 1px solid #cbd8e9;
+  cursor: pointer;
+}
+
+:where(button, input[type="button"], input[type="submit"], input[type="reset"], [role="button"]):focus-visible {
+  outline: 2px solid #0066cc;
+  outline-offset: 2px;
+}
+
+:where(button:disabled, input:disabled) { cursor: default; }
+:where(button, .button, [role="button"], .topbar-icon-button) svg {
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}

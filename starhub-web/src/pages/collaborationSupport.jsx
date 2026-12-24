@@ -2,11 +2,12 @@ import { useEffect, useRef, useState } from 'react'
 import { collaborationMutation, getCollaboration } from '../collaborationApi'
 import { loadErrorMessage } from '../utils/loadErrorMessage'
 import { apiErrorMessage } from '../httpClient'
+import { checklistFields, rightsChecklist, rightsTypes } from '../../../ip_actor_uniapp_x/services/brand'
 
-export const titles = { Admin: '授权与异常协作', B: '项目执行协作', Brand: '品牌合作协作', G: '材料核验协作', Investor: '投资评估协作', Artist: '艺人履约协作', C: '收藏与预约' }
+export const titles = { Admin: '授权与异常协作', Organizer: '项目执行协作', Brand: '品牌合作协作', Government: '材料核验协作', Investor: '投资评估协作', Artist: '艺人履约协作', Audience: '收藏与预约' }
 export const kinds = { invitation: '合作邀请', brand_demand: '品牌需求', rights: '合作权益', supplement: '补充材料', official_result: '审批结果登记', impact: '实际成效登记', investment: '投资意见', profile_change: '资料修改申请', incident: '异常分派', task: '执行任务' }
-export const roleKinds = { Admin: ['task', 'incident'], B: ['invitation', 'task', 'rights'], Brand: ['brand_demand', 'rights'], G: ['supplement', 'official_result', 'impact'], Investor: ['investment'], Artist: ['profile_change'], C: [] }
-export const targets = { invitation: ['Brand', 'Investor', 'Artist'], task: ['root', 'B', 'Brand', 'G', 'Investor', 'Artist'], rights: ['B', 'Brand'], brand_demand: ['B'], supplement: ['B'], official_result: ['B', 'root'], impact: ['B', 'root'], investment: ['B'], profile_change: ['root'], incident: ['root', 'B'] }
+export const roleKinds = { Admin: ['task', 'incident'], Organizer: ['invitation', 'task', 'rights'], Brand: ['brand_demand', 'rights'], Government: ['supplement', 'official_result', 'impact'], Investor: ['investment'], Artist: ['profile_change'], Audience: [] }
+export const targets = { invitation: ['Brand', 'Investor', 'Artist'], task: ['root', 'Organizer', 'Brand', 'Government', 'Investor', 'Artist'], rights: ['Organizer', 'Brand'], brand_demand: ['Organizer'], supplement: ['Organizer'], official_result: ['Organizer', 'root'], impact: ['Organizer', 'root'], investment: ['Organizer'], profile_change: ['root'], incident: ['root', 'Organizer'] }
 export const statusText = { draft: '私有草稿', shared: '待处理', replied: '待确认', confirmed: '双方已确认', in_progress: '执行中', submitted: '待验收', needs_more: '需补充', accepted: '已验收', declined: '已拒绝', withdrawn: '已撤回', disputed: '有争议' }
 export const actionText = { edit: '修改草稿', share: '发送事项', withdraw: '撤回事项', reply: '提交回复', decline: '拒绝邀请', confirm: '确认权益', deliver: '提交交付', approve: '确认验收', return: '退回补充', dispute: '登记争议', start: '开始执行', submit: '提交结果' }
 export const ended = row => ['accepted', 'declined', 'withdrawn', 'disputed'].includes(row.status)
@@ -17,7 +18,7 @@ export const fieldsByKind = {
   invitation: [field('purpose', 'textarea'), field('start', 'datetime-local', false), field('end', 'datetime-local', false)],
   task: [field('instructions', 'textarea'), field('due_date', 'date', false)],
   brand_demand: [field('goal', 'select', true, ['曝光', '互动', '转化']), field('city'), field('audience'), field('resources', 'textarea'), field('budget', 'number', false)],
-  rights: [field('deliverables', 'textarea'), field('due_date', 'date'), field('acceptance', 'textarea'), field('amount', 'number', false)],
+  rights: [field('deliverables', 'textarea'), field('due_date', 'date'), field('acceptance', 'textarea'), field('amount', 'number', false), field('rights_type', 'select', false, rightsTypes)],
   supplement: [field('materials', 'textarea'), field('due_date', 'date')],
   official_result: source,
   impact: [...source, field('value', 'number'), field('unit'), field('region'), field('period')],
@@ -38,6 +39,7 @@ export function payloadFor(kind, values) {
     if (ids.some(v => !/^[1-9]\d*$/.test(v))) throw new Error('证明材料编号须为正整数，以逗号分隔')
     payload.evidence_ids = ids.map(Number)
   }
+  if (kind === 'rights' && values.checklist !== undefined) payload.checklist = rightsChecklist(values.checklist)
   return payload
 }
 export function formValues(kind, payload = {}) {
@@ -50,7 +52,19 @@ export function formValues(kind, payload = {}) {
     }
     if (f.key === 'profile') value = value.introduction || ''
     return [f.key, value]
-  }), ['evidence_ids', (source.evidence_ids || []).join(',')]])
+  }), ['evidence_ids', (source.evidence_ids || []).join(',')], ...(kind === 'rights' && source.checklist ? [['checklist', source.checklist]] : [])])
+}
+export const focusFields = {
+  Organizer: ['cities', 'goals', 'risk_levels'],
+  Brand: ['goals', 'cities'],
+  Government: ['cities', 'risk_levels'],
+  Investor: ['cities', 'risk_levels'],
+}
+export function preferenceRole(role) {
+  return ({ B: 'Organizer', G: 'Government', C: 'Audience' })[role] || role
+}
+export function roleFocus(role, focus = {}) {
+  return Object.fromEntries((focusFields[preferenceRole(role)] || []).map(key => [key, focus?.[key]]))
 }
 export function focusScore(project, focus = {}) {
   return (focus.cities?.includes(project.city) ? 4 : 0) + (focus.goals?.includes(project.goal) ? 2 : 0) + (focus.risk_levels?.includes(project.risk_level) ? 1 : 0)
@@ -64,11 +78,22 @@ export function StructuredValues({ value, depth = 0 }) {
 export function PayloadFields({ kind, values, onChange, prefix = '' }) {
   const fields = [...fieldsByKind[kind], ...(kind === 'profile_change' ? [] : [field('evidence_ids', 'text', false)])]
   return <div className="collab-form-grid">{fields.map(f => <label key={f.key}>
-    <span>{labelMap[f.key]}{!f.required && '（选填）'}</span>
+    <span>{labelMap[f.key] || '权益类型'}{!f.required && '（选填）'}</span>
     {f.type === 'textarea' ? <textarea aria-label={`${prefix}${labelMap[f.key]}`} required={f.required} value={values[f.key] ?? ''} onChange={e => onChange(f.key, e.target.value)} rows={3} />
-      : f.type === 'select' ? <select aria-label={`${prefix}${labelMap[f.key]}`} required={f.required} value={values[f.key] ?? ''} onChange={e => onChange(f.key, e.target.value)}><option value="">请选择</option>{f.options.map(v => <option key={v} value={v}>{v === 'job' ? '采集失败' : v === 'quality' ? '质量问题' : v}</option>)}</select>
+      : f.type === 'select' ? <select aria-label={`${prefix}${labelMap[f.key] || '权益类型'}`} required={f.required} value={values[f.key] ?? ''} onChange={e => onChange(f.key, e.target.value)}><option value="">请选择</option>{f.options.map(v => <option key={v} value={v}>{v === 'job' ? '采集失败' : v === 'quality' ? '质量问题' : v}</option>)}</select>
         : <input aria-label={`${prefix}${labelMap[f.key]}`} type={f.type} required={f.required} min={f.type === 'number' && f.key !== 'value' ? 0 : undefined} step={f.type === 'number' ? 'any' : undefined} value={values[f.key] ?? ''} onChange={e => onChange(f.key, e.target.value)} />}
-  </label>)}</div>
+  </label>)}{kind === 'rights' && <fieldset>
+    <legend>权益交付清单</legend>
+    {(values.checklist || []).map((item, index) => <fieldset key={index}><legend>交付项 {index + 1}</legend>
+      {checklistFields.map(([key, label]) => <label key={key}>{label}<input
+        type={key === 'delivery_date' ? 'date' : ['quantity','frequency'].includes(key) ? 'number' : 'text'} min={1}
+        required={key !== 'placement'} value={item[key] ?? ''} onChange={e => onChange('checklist',
+          values.checklist.map((row, i) => i === index ? {...row,[key]:e.target.value} : row))} /></label>)}
+      <button type="button" className="button button-secondary" onClick={() => onChange('checklist', values.checklist.filter((_, i) => i !== index))}>移除该项</button>
+    </fieldset>)}
+    <button type="button" className="button button-secondary" disabled={(values.checklist?.length || 0) >= 30}
+      onClick={() => onChange('checklist', [...(values.checklist || []), {}])}>添加交付项</button>
+  </fieldset>}</div>
 }
 export function useCollaboration() {
   const [data, setData] = useState(null), [error, setError] = useState(''), [busy, setBusy] = useState(false)

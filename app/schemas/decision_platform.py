@@ -235,6 +235,13 @@ class Incremental(Proof):
 
 class Sponsorship(Proof):
     investment: Amount | None = None
+    cash_investment: Amount | None = None
+    in_kind_investment: Amount | None = None
+    valuation_source: str = ""
+    attribution_period: str = ""
+    sales_source: str = ""
+    settlement_recommendation: Literal["接受", "补交", "异议"] | None = None
+    review_summary: str = Field(default="", max_length=3000)
     onsite_exposures: Amount | None = None
     media_exposures: Amount | None = None
     onsite_cpm: Amount | None = None

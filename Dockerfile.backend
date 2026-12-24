@@ -12,20 +12,21 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     OMP_NUM_THREADS=2
 
 WORKDIR /app
-COPY requirements.txt ./
 RUN python -c "import os; from pathlib import Path; p=Path('/etc/apt/sources.list.d/debian.sources'); mirror=os.environ['DEBIAN_MIRROR'].rstrip('/'); p.write_text(p.read_text().replace('http://deb.debian.org', mirror).replace('http://security.debian.org', mirror))" \
     && apt-get -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 -o Acquire::Retries=2 update \
-    && apt-get -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 -o Acquire::Retries=2 install -y --no-install-recommends libgl1 libglib2.0-0 \
-    && rm -rf /var/lib/apt/lists/* \
-    && pip install --no-cache-dir -r requirements.txt \
+    && apt-get -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 -o Acquire::Retries=2 install -y --no-install-recommends libgl1 libglib2.0-0 ffmpeg \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY requirements.txt ./
+RUN pip install --no-cache-dir -r requirements.txt \
     && python -c "from pathlib import Path; import rapidocr_onnxruntime as r; p=Path(r.__file__).parent/'models'; assert (p/'ch_PP-OCRv4_det_infer.onnx').is_file(); assert (p/'ch_PP-OCRv4_rec_infer.onnx').is_file()" \
     && groupadd --gid 10001 app \
     && useradd --uid 10001 --gid app --create-home app \
     && mkdir -p /app/storage/reports \
     && chown -R app:app /app/storage
 
-COPY app ./app
-COPY deploy/bootstrap.py ./deploy/bootstrap.py
+COPY --chown=10001:10001 app ./app
+COPY --chown=10001:10001 deploy/bootstrap.py ./deploy/bootstrap.py
 USER app
 EXPOSE 8000
 CMD ["python", "-m", "deploy.bootstrap"]

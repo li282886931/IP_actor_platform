@@ -249,7 +249,7 @@ def test_report_evidence_and_downloads_keep_connected_snapshot_private(collabora
 def test_saved_decision_report_cannot_bypass_source_role_scope(collaboration):
     from test_v5_decision import api, budget, rules
     call, sessions, pid, grant = api(collaboration)
-    seed(sessions, pid, scope_config={'roles': ['B']})
+    seed(sessions, pid, scope_config={'roles': ['Organizer']})
     assert grant('investor_user').status_code == 200
     rule = call('post', '/decision/rules', {'request_key': 'private-rule', 'name': '规则', 'config': rules(), 'source': '真实规则'}).json()['data']
     report = call('post', f'/projects/{pid}/report', {'request_key': 'private-report', 'rule_version_id': rule['id'], 'inputs': budget()}).json()['data']

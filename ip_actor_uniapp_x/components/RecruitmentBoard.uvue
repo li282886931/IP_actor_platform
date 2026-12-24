@@ -1,0 +1,93 @@
+<template>
+ <view class="rb" data-pen-code="B41" :data-pen-node="board.id">
+  <view class="rb-hero"><text>主办方 · 公开招募</text><text class="rb-title">{{board.title}}</text><text>只公开招募简章。投递或收到邀请都不会获得项目权限。</text></view>
+  <view v-if="!allowed" class="rb-panel"><text>缺少当前页面权限</text><button @tap="leave">返回工作区</button></view>
+  <template v-else>
+   <view v-if="error" class="rb-panel" role="alert"><text>{{error}}</text><button @tap="load">重试读取</button></view>
+   <text v-if="message" role="status">{{message}}</text>
+   <text v-if="!workspace && !error">正在加载…</text>
+   <template v-if="workspace">
+    <view class="rb-panel"><text class="rb-label">发布前</text><text>先填写公开简章并交管理员核验。公开后可暂停或结束招募。</text>
+     <template v-if="workspace.projects.length">
+      <picker :range="workspace.projects" range-key="name" @change="change('project_id',workspace.projects[Number($event.detail.value)].id)"><view class="rb-input">{{projectName || '选择有管理职责的项目'}} ▾</view></picker>
+      <view v-for="field in openingFields" :key="field[0]" class="rb-field"><text>{{field[1]}}{{field[3]?'（必填）':''}}</text><input class="rb-input" :value="form[field[0]] || ''" :placeholder="field[2]==='datetime-local'?'YYYY-MM-DD HH:mm':''" @input="change(field[0],$event.detail.value)" /></view>
+      <text class="rb-label">演出形式</text>
+      <view class="rb-actions"><button v-for="item in formats" :key="item" :aria-pressed="form.formats.includes(item)" @tap="toggle(item)">{{item}}</button></view>
+      <view v-for="flag in openingFlags" :key="flag[0]" class="rb-switch"><text>{{flag[1]}}</text><switch :checked="!!form[flag[0]]" @change="change(flag[0],$event.detail.value)" /></view>
+      <view class="rb-actions"><button class="rb-primary" :disabled="busy" @tap="submit">提交核验</button><button @tap="preview=form">预览公开招募</button></view>
+     </template><text v-else>暂无记录。请联系管理员核对项目管理权限。</text>
+    </view>
+    <view class="rb-panel"><text class="rb-label">招募工作台</text><view class="rb-actions" aria-label="招募状态"><button v-for="tab in openingTabs" :key="tab[0]" :aria-pressed="openingTab===tab[0]" @tap="openingTab=tab[0]">{{tab[1]}}</button></view><text v-if="!shownOpenings.length">暂无记录</text>
+     <view v-for="row in shownOpenings" :key="row.id" class="rb-record"><text class="rb-label">{{row.title}} · {{openingStatus[row.status]}}</text>
+      <view class="rb-actions"><button @tap="preview=row">预览公开招募</button><button @tap="openInbox(row.id)">处理收到的申请</button>
+       <button v-for="act in openingActions(row.status)" :key="act[0]" :disabled="busy" @tap="send('manage/openings/'+row.id,{action:act[0],revision:row.revision},act[1]+'成功。')">{{act[1]}}</button></view>
+     </view>
+    </view>
+    <view v-if="preview" class="rb-panel"><text class="rb-label">公开简章预览</text>
+     <view v-for="field in openingFields" :key="field[0]"><text v-if="preview[field[0]]">{{field[1]}}：{{field[2]==='datetime-local'?displayTime(preview[field[0]]):preview[field[0]]}}</text></view>
+     <text>演出形式：{{preview.formats?.join('、') || '待填写'}}</text>
+     <text v-for="flag in openingFlags" :key="flag[0]">{{flag[1]}}：{{preview[flag[0]]?'是':'否'}}</text><button @tap="preview=null">关闭预览</button>
+    </view>
+    <view v-if="selection" class="rb-panel"><text class="rb-label">处理收到的申请</text><text>只显示艺人主动发送的资料。邀请只更新回执。</text>
+     <view class="rb-actions" aria-label="申请状态"><button v-for="tab in applicationTabs" :key="tab[0]" :aria-pressed="applicationTab===tab[0]" @tap="applicationTab=tab[0]">{{tab[1]}}</button></view>
+     <view v-if="inboxError" role="alert"><text>{{inboxError}}</text><button @tap="openInbox(selection)">重试</button></view>
+     <text v-else-if="applications===null">正在加载…</text><text v-else-if="!shownApplications.length">暂无记录</text>
+     <view v-for="row in shownApplications" :key="row.id" class="rb-record"><text class="rb-label">{{row.card.name}} · {{statusText[row.status]}}</text><text>{{row.card.city}} · {{row.card.format}} · {{row.available}}</text><text>{{row.reason}}</text>
+      <button v-if="row.card.work_url" @tap="copy(row.card.work_url)">复制已分享作品链接</button>
+      <view class="rb-actions"><button @tap="receipt=row">查看艺人收到的回执</button>
+       <template v-if="['delivered','viewed','needs_more'].includes(row.status)"><button v-for="act in actions" v-show="act[0]!==row.status" :key="act[0]" :disabled="busy" @tap="review={row,action:act[0],note:'',until:''}">{{act[1]}}</button></template>
+      </view>
+     </view>
+     <view v-if="review" class="rb-record"><text class="rb-label">处理说明</text><textarea class="rb-input" v-model="review.note" />
+      <template v-if="review.action==='needs_more'"><text>补件截止</text><input class="rb-input" placeholder="YYYY-MM-DD HH:mm" v-model="review.until" /></template>
+      <view class="rb-actions"><button class="rb-primary" :disabled="busy" @tap="respond">确认处理</button><button @tap="review=null">取消</button></view>
+     </view>
+     <view v-if="receipt" class="rb-record"><text class="rb-label">艺人回执</text><text>{{statusText[receipt.status]}} · {{displayTime(receipt.sent_at)}}</text><text v-if="receipt.note">{{receipt.note}}</text><button @tap="receipt=null">关闭回执</button></view>
+    </view>
+   </template>
+  </template>
+ </view>
+</template>
+<script setup lang="uts">
+import {computed,onMounted,ref} from 'vue'
+import manifest from '../pen/manifest.js'
+import {navigate,request,session} from '../services/request.js'
+import {applicationMatches,applicationTabs,displayTime,entryRequestKey,formats,openingActions,openingFields,openingFlags,openingMatches,openingPayload,openingStatus,openingTabs,reviewPayload,statusText} from '../services/artistEntry.js'
+const board=manifest.mobile.find(p=>p.code==='B41'), s=session(), allowed=!!s.token && s.user?.group_code==='Organizer'
+const scope='ruiyin:recruitment:'+s.user?.id+':'+s.tenant?.id
+const form=ref<any>(allowed?(uni.getStorageSync(scope)||{formats:[]}):{formats:[]})
+const workspace=ref<any>(null), applications=ref<any>(null), preview=ref<any>(null), review=ref<any>(null), receipt=ref<any>(null)
+const selection=ref(0), error=ref(''), inboxError=ref(''), message=ref(''), busy=ref(false), loading=ref(false)
+const openingTab=ref('all'), applicationTab=ref('all')
+const projectName=computed(()=>workspace.value?.projects.find(p=>p.id===Number(form.value.project_id))?.name)
+const shownOpenings=computed(()=>(workspace.value?.openings||[]).filter(row=>openingMatches(row,openingTab.value)))
+const shownApplications=computed(()=>(applications.value||[]).filter(row=>applicationMatches(row,applicationTab.value)))
+const actions=[['viewed','标记已查看'],['needs_more','请求补件'],['invited','发出邀请'],['declined','标记未入选']]
+let attempt:any=null
+let inboxSequence=0
+function leave(){navigate(s.token ? ({Artist:'A01',Brand:'BR01',Government:'G01',Investor:'I01',Audience:'C01'}[s.user?.group_code]||'B01') : 'X00')}
+function copy(value){uni.setClipboardData({data:value})}
+function change(key,value){form.value={...form.value,[key]:value};uni.setStorageSync(scope,form.value)}
+function toggle(item){const values=form.value.formats;change('formats',values.includes(item)?values.filter(v=>v!==item):[...values,item])}
+async function load(){if(!allowed||loading.value)return;loading.value=true;error.value=''
+ try{workspace.value=await request('/artist-entry/manage/openings')}
+ catch(e){error.value=e.message||'加载失败，请重试'}finally{loading.value=false}}
+async function openInbox(id){const call=++inboxSequence;if(selection.value!==id)applicationTab.value='all';selection.value=id;applications.value=null;review.value=null;receipt.value=null;inboxError.value=''
+ try{const rows=await request('/artist-entry/openings/'+id+'/applications');if(call===inboxSequence)applications.value=rows}
+ catch(e){if(call===inboxSequence)inboxError.value=e.message||'加载失败，请重试'}}
+async function send(path,payload,done){if(!allowed||busy.value)return false;busy.value=true;error.value='';message.value=''
+ const signature=JSON.stringify([path,payload]);if(attempt?.signature!==signature)attempt={signature,key:entryRequestKey()}
+ try{await request('/artist-entry/'+path,'POST',{...payload,request_key:attempt.key});attempt=null;message.value=done;await load();if(selection.value)await openInbox(selection.value);return true}
+ catch(e){error.value=e.message||'加载失败，请重试';return false}finally{busy.value=false}}
+async function submit(){try{if(await send('openings',openingPayload(form.value),'已提交核验；通过后才会公开。')){form.value={formats:[]};uni.removeStorageSync(scope);preview.value=null}}catch(e){error.value=e.message}}
+async function respond(){try{const {row,action,note,until}=review.value;await send('openings/'+selection.value+'/applications/'+row.id,reviewPayload(action,row.revision,note,until),'已更新艺人回执。')}catch(e){error.value=e.message}}
+onMounted(load)
+</script>
+<style scoped>
+.rb{min-height:100vh;box-sizing:border-box;padding:18px;color:#1d1d1f;background:linear-gradient(145deg,#eaf1fc,#f0edf7,#e9f3f3);display:flex;flex-direction:column;gap:14px}
+.rb-hero,.rb-panel,.rb-field,.rb-record{display:flex;flex-direction:column;gap:10px}.rb-hero{padding:10px 0}.rb-title{font-size:24px;font-weight:700}.rb-label{font-size:16px;font-weight:600}
+.rb-panel{padding:14px;background:#ffffffc9;border-radius:18px;border:1px solid #fff}.rb-record{padding:12px 0;border-top:1px solid #d9e4ef}
+.rb-actions,.rb-switch{display:flex;flex-direction:row;flex-wrap:wrap;align-items:center;gap:7px}.rb-switch{justify-content:space-between}
+.rb button{margin:0;font-size:14px;color:#005bb6;background:#eef5ff;border-radius:10px;padding:0 10px;min-height:42px}.rb button[aria-pressed="true"],.rb .rb-primary{color:white;background:#0066cc}
+.rb-input{min-height:40px;padding:8px;box-sizing:border-box;border:1px solid #b8cce4;border-radius:8px;background:#fff;color:#1d1d1f}
+</style>

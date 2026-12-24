@@ -15,8 +15,9 @@ def catalog():
     }
 
 
-def finance(inputs, config):
-    missing = [k for k in ('total_cost', 'gift_cost_in_budget', 'ticket_source', 'cost_source') if inputs.get(k) is None]
+def finance(inputs, config, *, require_sources=True):
+    required = ('total_cost', 'gift_cost_in_budget', 'ticket_source', 'cost_source') if require_sources else ('total_cost', 'gift_cost_in_budget')
+    missing = [k for k in required if inputs.get(k) is None]
     tiers = inputs['tickets']
     if not tiers:
         missing.append('tickets')

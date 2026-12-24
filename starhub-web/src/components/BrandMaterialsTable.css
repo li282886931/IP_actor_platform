@@ -1,0 +1,10 @@
+.brand-materials { min-width:0; margin-block:16px; }
+.brand-materials-heading { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px 16px; }
+.brand-materials-heading h4 { margin:0; }
+.brand-materials a { color:#145eaa; text-decoration:underline; text-underline-offset:3px; }
+.brand-materials-scroll { overflow-x:auto; border:1px solid var(--border); border-radius:10px; }
+.brand-materials table { width:100%; min-width:560px; border-collapse:collapse; font-size:13px; }
+.brand-materials :is(th,td) { padding:10px 12px; border-bottom:1px solid var(--border); text-align:left; overflow-wrap:anywhere; }
+.brand-materials thead { background:#edf3fa; color:#384961; }
+.brand-materials tbody tr:last-child > * { border-bottom:0; }
+.brand-materials td:last-child { white-space:nowrap; }

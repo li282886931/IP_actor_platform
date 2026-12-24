@@ -1,0 +1,23 @@
+<template>
+  <view class="pen-project-steps">
+    <view v-for="(group, index) in groups" :key="index" class="pen-project-step-row">
+      <button v-for="item in group" :key="item.code" class="pen-project-step"
+        :class="current === item.step ? 'pen-project-step-current' : ''"
+        :aria-current="current === item.step ? 'step' : undefined" @tap="emit('navigate',item.code)">
+        <text class="pen-project-step-title">{{ item.label }}</text>
+        <text class="pen-project-step-caption">{{ item.caption }}</text>
+      </button>
+    </view>
+    <text v-if="currentStep" class="pen-project-step-note">当前页面：{{ currentStep.label }} · {{ currentStep.caption }}</text>
+  </view>
+</template>
+<script setup lang="uts">
+import {computed} from 'vue'
+import {flowLabels,mobileFlow,mobileFlowStep} from '../services/projectFlow.js'
+const props=defineProps({code:{type:String,required:true}})
+const emit=defineEmits(['navigate'])
+const steps=mobileFlow.map((code,index)=>({code,step:index+1,label:(index+1)+' '+flowLabels[index][0],caption:flowLabels[index][1]}))
+const groups=[steps.slice(0,4),steps.slice(4)]
+const current=computed(()=>mobileFlowStep(props.code))
+const currentStep=computed(()=>steps[current.value-1])
+</script>

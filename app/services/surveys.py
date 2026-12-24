@@ -18,7 +18,7 @@ def sms_configured():
 
 
 def require_owner_role(ctx):
-    if ctx.user.group_code != "B":
+    if ctx.user.group_code != "Organizer":
         fail(403, "仅主办方可管理调查问卷")
 
 

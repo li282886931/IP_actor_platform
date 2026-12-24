@@ -1,0 +1,6 @@
+<template>
+  <RecruitmentBoard />
+</template>
+<script setup lang="uts">
+import RecruitmentBoard from '../../components/RecruitmentBoard.uvue'
+</script>

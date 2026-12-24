@@ -1,0 +1,16 @@
+.user-edit-dialog { width: min(520px, calc(100% - 32px)); max-height: calc(100dvh - 40px); margin: auto; padding: 28px; overflow-y: auto; border: 1px solid #dce5f0; border-radius: 20px; background: #fff; color: #1d1d1f; box-shadow: 0 24px 80px #20335030; }
+.user-edit-dialog::backdrop { background: #10223e66; backdrop-filter: blur(4px); }
+.user-edit-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+.user-edit-header h2 { margin: 0; font-size: 22px; }
+.user-edit-header p { margin: 6px 0 0; color: #62626b; font-size: 13px; }
+.user-edit-close { width: 36px; height: 36px; flex-shrink: 0; border: 0; border-radius: 10px; background: #f1f5fa; color: #43536b; cursor: pointer; font-size: 24px; }
+.user-edit-hint { display: block; margin: 16px 0; color: #62626b; font-size: 13px; line-height: 1.6; }
+.user-edit-fields { display: grid; gap: 16px; }
+.user-edit-fields .field { margin: 0; }
+.user-edit-fields :is(input,select) { width: 100%; min-height: 44px; background: #fff; color: #1d1d1f; border: 1px solid #c8d4e5; border-radius: 10px; }
+.user-edit-fields select:disabled { background: #f2f5f9; color: #62626b; }
+.user-edit-dialog :is(button,input,select):focus-visible { outline: 2px solid #0066cc; outline-offset: 2px; }
+.user-edit-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 20px; padding-top: 18px; border-top: 1px solid #e5eaf2; }
+.user-edit-actions .button { min-height: 40px; padding: 0 18px; }
+.user-edit-error { color: #b42318; font-size: 13px; }
+@media(max-width: 600px) { .user-edit-dialog { padding: 20px; } .user-edit-fields :is(input,select) { font-size: 16px; } }

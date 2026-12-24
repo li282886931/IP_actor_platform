@@ -1,0 +1,32 @@
+/* Shared density for every role's navigation and action bars. */
+.app-shell .app-sidebar { padding:16px 12px; }
+.app-shell .sidebar-brand { padding-bottom:12px; }
+.app-shell .sidebar-section-label { margin:10px 8px 8px; padding:0; line-height:18px; letter-spacing:.06em; }
+.app-shell .sidebar-nav { display:flex; flex-direction:column; justify-content:flex-start; align-items:stretch; gap:4px; min-height:0; overflow-y:auto; }
+.app-shell .sidebar-nav .sidebar-link { flex:0 0 auto; height:38px; min-height:38px; box-sizing:border-box; margin:0; padding:8px 10px; gap:8px; line-height:18px; font-size:13px; border-radius:8px; }
+.app-shell .sidebar-link-icon { width:20px; height:20px; flex:0 0 20px; }
+.app-shell .topbar { min-height:56px; padding:8px 20px; gap:12px; }
+.app-shell .topbar-actions { gap:8px; }
+.app-shell .button { min-height:34px; padding:6px 12px; font-size:13px; line-height:20px; }
+.app-shell .pen-project-steps { min-height:56px; padding:6px 8px; gap:4px; margin-top:10px; }
+.app-shell .pen-project-steps a { padding:4px 8px; gap:2px; align-content:center; }
+.app-shell :is(.pen-contextbar,.pen-operation-filters,.workspace-filters,.demand-filters,.connector-filters) { gap:8px; }
+.app-shell .pen-contextbar { padding:8px 12px; }
+.app-shell .pen-contextbar label { gap:8px; }
+.app-shell :is(.pen-operation-filters,.demand-filters) { margin-block:10px; }
+.app-shell :is(.pen-contextbar,.pen-operation-filters,.workspace-filters,.demand-filters,.connector-filters) :is(input,select) { min-height:34px; padding:6px 10px; line-height:20px; font-size:13px; }
+.app-shell :is(.pen-actionbar,.collab-actions,.form-actions,.finance-actions) { gap:8px; padding-top:10px; margin-top:10px; }
+.app-shell :is(.panel-heading,.section-heading) { gap:10px; margin-bottom:12px; }
+@media (max-width:768px) {
+  .app-shell .topbar { padding:8px 16px; flex-direction:row; align-items:center; flex-wrap:nowrap; gap:8px; }
+  .app-shell .topbar-heading { flex:1; min-width:0; }
+  .app-shell .topbar-actions { width:auto; flex:0 0 auto; align-items:center; }
+  .app-shell .mobile-tabbar { gap:2px; padding:6px 8px; }
+  .app-shell .mobile-tab { min-height:48px; padding:5px 8px; }
+  .app-shell :is(.pen-contextbar,.pen-operation-filters,.workspace-filters,.demand-filters) { gap:8px; }
+}
+@media (pointer:coarse) {
+  .app-shell .button,.app-shell .sidebar-nav .sidebar-link { min-height:44px; }
+  .app-shell .sidebar-nav .sidebar-link { height:44px; }
+  .app-shell :is(.pen-contextbar,.pen-operation-filters,.workspace-filters,.demand-filters,.connector-filters) :is(input,select) { min-height:44px; }
+}

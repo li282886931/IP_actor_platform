@@ -11,7 +11,7 @@ vi.mock('../api', () => ({
 afterEach(() => { cleanup(); vi.clearAllMocks() })
 const mount = role => render(<MemoryRouter initialEntries={['/show/1']}><Routes><Route path="/show/:id" element={<ShowDetail role={role} />} /></Routes></MemoryRouter>)
 it('registers interest and makes the reservation boundary explicit', async () => {
-  mount('C')
+  mount('Audience')
   await screen.findByText('真实演出')
   await userEvent.type(screen.getByLabelText('姓名'), '观众')
   await userEvent.type(screen.getByLabelText('手机号'), '13800000000')

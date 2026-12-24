@@ -239,9 +239,9 @@ def test_api_receipts_cannot_bypass_revoked_project_grants(collaboration):
     client, sessions, identities, project, eid, post = prepare(collaboration)
     from app.models import User, ProjectGrant
     with sessions() as db:
-        db.get(User, identities['root'][1]['user']['id']).group_code = 'B'
+        db.get(User, identities['root'][1]['user']['id']).group_code = 'Organizer'
         db.add(ProjectGrant(tenant_id=identities['root'][1]['current_tenant']['id'], project_id=project,
-                            user_id=identities['root'][1]['user']['id'], group_code='B',
+                            user_id=identities['root'][1]['user']['id'], group_code='Organizer',
                             duties=['collaborate', 'manage', 'finance']))
         db.commit()
     payload = {'request_key': 'delegated-config', 'config': config(eid)}

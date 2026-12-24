@@ -1,114 +1,481 @@
 <template>
   <LoginPanel v-if="kind === 'login'" />
-  <view v-else class="pen-page">
-    <view class="pen-row"><view class="pen-brand"><image class="pen-brand-mark" src="/static/brand/ruiyin.svg" mode="aspectFit" /><text class="pen-eyebrow">锐音场 · {{ roleName }}</text></view><button class="pen-small pen-secondary" @tap="showMenu = !showMenu">{{ showMenu ? '收起' : '全部页面' }}</button></view>
-    <view v-if="showMenu" class="pen-glass"><text class="pen-label">{{ roleName }}工作区</text><input class="pen-input" v-model="menuKeyword" placeholder="搜索页面" /><button v-for="item in menuPages" :key="item.id" class="pen-secondary" @tap="go(item.code)">{{ item.title }}</button></view>
+  <AudienceBoard v-else-if="screen.role==='C' && allowed && s.token" :code="code" />
+  <GovernmentMobile v-else-if="screen.role==='G' && allowed && s.token" :code="code" @account="switchSpace"/>
+  <BrandMobileBoard v-else-if="screen.role==='BR' && allowed && s.token" :code="code" @account="switchSpace" @assistant="openChat"/>
+  <ArtistPanel v-else-if="screen.role==='A' && allowed && s.token" :code="code" @navigate="go" @assistant="openChat" />
+  <view v-else class="pen-page pen-workspace" :class="lightBoard ? 'pen-board-light' : 'pen-board-project'">
+    <view class="pen-board-header">
+    <view class="pen-brand"><image class="pen-brand-mark" src="/static/brand/ruiyin.svg" mode="aspectFit" /><text class="pen-eyebrow">{{ lightBoard && kind !== 'home' ? '演出意向' : '锐音场' }}</text></view>
+    <view v-if="!lightBoard" class="pen-board-hero">
+      <text class="pen-eyebrow">{{ roleName }} · 项目授权视图</text>
+      <text class="pen-title">{{ heading }}</text>
+      <text class="pen-muted">{{ subtitle }}</text>
+    </view>
+    </view>
+    <view v-if="allowed && prefix === 'B' && ['B01','B11'].includes(code)" class="pen-activity">
+      <button class="pen-activity-trigger" @tap="activityOpen = !activityOpen">
+        <image class="pen-activity-icon" src="/static/icons/activity-speaker.svg" mode="aspectFit" /><text class="pen-activity-badge">{{ activityGroup ? activityGroup.label : '项目动态' }}</text>
+        <text class="pen-activity-preview">{{ activityError ? '加载失败，请重试' : loading && !projects.length ? '正在加载…' : activityPreview }}</text>
+        <text class="pen-activity-toggle">{{ activityOpen ? '收起' : '展开' }}</text>
+      </button>
+      <view v-if="activityOpen" class="pen-activity-body">
+        <button v-if="activityError" class="pen-secondary pen-small" @tap="loadProjects">加载失败，请重试</button>
+        <view v-else v-for="group in activityGroups" :key="group.key" class="pen-activity-group">
+          <text class="pen-label">{{ group.label }}</text>
+          <text v-if="!group.projects.length" class="pen-muted">{{ loading ? '正在加载…' : '暂无记录' }}</text>
+          <button v-for="project in group.projects" :key="project.id" class="pen-secondary pen-small" @tap="openActivityProject(project.id)">{{ project.name }}</button>
+        </view>
+      </view>
+    </view>
+    <view v-if="lightBoard" class="pen-light-hero">
     <view v-if="step > 0" class="pen-steps"><view v-for="n in [1,2,3]" :key="n" :class="n <= step ? 'pen-step pen-step-active' : 'pen-step'" /></view>
     <text v-if="step > 0" class="pen-eyebrow">{{ step }} / 3 · {{ step === 1 ? '说清意向' : step === 2 ? '第一份判断' : '决定下一步' }}</text>
     <text class="pen-title">{{ heading }}</text>
     <text class="pen-muted">{{ subtitle }}</text>
-    <view v-if="!allowed" class="pen-glass"><text class="pen-label">缺少当前页面权限</text><text class="pen-muted">请联系管理员分配角色与项目职责。</text><button class="pen-secondary" @tap="go(homeCode)">返回工作区</button></view>
+    </view>
+    <view v-if="!allowed || kind === 'permission'" class="pen-glass"><text class="pen-label">缺少当前页面权限</text><text class="pen-muted">请联系管理员分配角色与项目职责。</text><button class="pen-secondary" @tap="go(homeCode)">返回工作区</button></view>
     <template v-else>
-      <button class="pen-small pen-secondary" @tap="openChat">数据助手</button>
+      <button v-if="kind !== 'home'" class="pen-assistant-edge" @tap="openChat">数据助手</button>
+      <ProjectSteps v-if="!lightBoard && prefix === 'B' && screen.role === 'B'" :code="code" @navigate="go" />
+      <view v-if="hasEvidenceLayout" class="pen-evidence-scope"><text>{{ roleName }} · 按项目授权查看</text></view>
       <UserCreate v-if="kind === 'users'" @saved="load" />
-      <CollaborationPanel v-if="kind === 'tasks' && prefix !== 'C'" :prefix="prefix" :project-id="projectId" />
-      <view v-if="kind === 'home'" class="pen-glass"><text class="pen-icon">◎</text><text class="pen-label">从一个想法开始</text><text class="pen-muted">艺人、城市、预算，知道哪项就说哪项。还没确定的，可以稍后补充。</text><button class="pen-primary" @tap="go('B02')">开始判断</button></view>
-      <view v-if="kind === 'home'" class="pen-glass"><text class="pen-label">继续上次的意向</text><text class="pen-muted">{{ draft.artist_name || draft.city || draft.description || '暂无记录' }}</text><button v-if="draft.artist_name || draft.city || draft.description" class="pen-secondary" @tap="go('B02')">继续填写</button></view>
-      <view v-if="['intent','finance'].includes(kind)" class="pen-glass">
+      <BrandPanel v-if="screen.role === 'BR'" :key="projectId" :code="code" :project-id="projectId" @select-project="applyProject" />
+      <template v-else>
+      <template v-if="code === 'B29'">
+        <view class="pen-glass pen-inline-note"><text class="pen-label">当前关键资料</text><text class="pen-muted">可自行填写，也可以请有项目职责的人协作。</text><button class="pen-secondary" @tap="go('B02b')">补充艺人资料</button><button class="pen-secondary" :disabled="!projectId" @tap="showCollaboration = !showCollaboration">{{ showCollaboration ? '收起协作' : '邀请协作' }}</button></view>
+        <text class="pen-label pen-home-section">其他资料可稍后处理</text>
+        <view v-for="item in followUpLinks" :key="item.code" class="pen-detail-link"><view><text class="pen-label">{{ item.title }}</text><text class="pen-muted">{{ item.note }}</text></view><button class="pen-small pen-secondary" @tap="go(item.code)">去补充</button></view>
+      </template>
+      <CollaborationPanel v-if="code === 'A08' || (kind === 'tasks' && prefix !== 'C') || (code === 'B29' && showCollaboration && projectId)" :key="projectId" :prefix="prefix" :project-id="projectId" />
+      <template v-if="kind === 'home'">
+        <view v-if="code === 'B01'" class="pen-glass pen-home-start"><text class="pen-home-symbol">◎</text><text class="pen-label">从一个想法开始</text><text class="pen-muted">艺人、城市、预算，知道哪项就说哪项。还没确定的，可以稍后补充。</text><button class="pen-primary" @tap="go('B02')">开始判断</button></view>
+        <text v-if="code === 'B01'" class="pen-label pen-home-section">继续上次的意向</text>
+        <view class="pen-glass pen-home-resume" :class="code === 'B11' ? 'pen-home-resume-featured' : ''">
+          <text v-if="code === 'B11' && draftTitle" class="pen-eyebrow">已保存意向</text>
+          <text class="pen-label">{{ draftTitle || '暂无记录' }}</text>
+          <text class="pen-muted">{{ draftTitle ? '已填写内容保留；报价和档期可以稍后补。' : '保存过的意向会出现在这里。' }}</text>
+          <button v-if="draftTitle" :class="code === 'B11' ? 'pen-primary' : 'pen-secondary'" @tap="go(code === 'B11' ? 'B02d' : 'B11')">{{ code === 'B11' ? '继续当前意向' : '继续填写' }}</button>
+        </view>
+        <template v-if="code === 'B11'">
+          <text class="pen-label pen-home-section">当前只做一件事</text>
+          <view v-if="draftTitle" class="pen-detail-link"><view><text class="pen-label">补充关键资料</text><text class="pen-muted">按实际掌握的资料补充。</text></view><button class="pen-small pen-secondary" @tap="go('B29')">去补充</button></view>
+          <text v-else class="pen-muted">暂无待继续的意向。</text>
+          <button class="pen-secondary pen-wide" @tap="startAnotherIntent">开始另一个意向</button>
+        </template>
+        <template v-else><text class="pen-muted pen-home-section">已有项目？去项目页继续当前任务。</text><button class="pen-secondary pen-wide" @tap="openProjects">查看项目</button><button v-if="code==='B01'" class="pen-secondary pen-wide" @tap="go('B41')">管理公开招募</button></template>
+      </template>
+      <template v-if="scenarioBoard">
+        <view class="pen-glass pen-scenario-summary"><text class="pen-label">测算结果</text><text class="pen-muted">保本人数</text><text class="pen-title">{{ financeResult?.breakeven_attendance ?? '待测算' }}</text><text class="pen-muted">{{ financeResult?.formula_version || '使用已确认的人数、票价与成本。' }}</text></view>
+        <text class="pen-label pen-home-section">情景盈亏</text>
+        <view v-for="scenario in financeScenarios" :key="scenario.label" class="pen-glass pen-venue-field"><text class="pen-label">{{ scenario.label }}</text><text class="pen-muted">{{ scenario.summary }}</text></view>
+        <button class="pen-secondary pen-wide" @tap="editingFinance = !editingFinance">{{ editingFinance ? '收起测算参数' : '查看或修改测算参数' }}</button>
+      </template>
+      <view v-if="kind === 'intent' || (kind === 'finance' && (!scenarioBoard || editingFinance))" :class="lightIntent ? 'pen-intent-fields' : 'pen-glass'">
+        <button v-if="kind==='intent' && prefix==='B'" class="pen-secondary pen-wide" @tap="voiceIntake=true">语音填写项目</button>
+        <DataAssistant v-if="voiceIntake" :intake="true" @close="voiceIntake=false" @apply="fillVoiceDraft"/>
         <view v-for="field in formFields" :key="field.key" class="pen-field"><text class="pen-label">{{ field.label }}</text><input class="pen-input" :type="field.numeric ? 'number' : 'text'" :value="draft[field.key] == null ? '' : String(draft[field.key])" :placeholder="field.placeholder || '待补齐'" @input="updateDraft(field.key,$event.detail.value)" /></view>
-        <view v-if="kind === 'intent'"><text class="pen-label">演出类型（可选）</text><view class="pen-actions"><button v-for="type in types" :key="type.key" class="pen-small pen-secondary" @tap="updateDraft('type',type.key)">{{ draft.type === type.key ? '✓ ' : '' }}{{ type.title }}</button></view><textarea class="pen-input pen-textarea" :value="draft.description || ''" placeholder="补充演出想法（可选）" @input="updateDraft('description',$event.detail.value)" /><text class="pen-muted">先获得资料与下一步，不必现在确认场馆、版权、资金或票务。</text></view>
-        <text v-if="error" class="pen-muted pen-error">{{ error }}</text><button class="pen-primary" :disabled="busy" @tap="submit">{{ busy ? '正在处理…' : kind === 'intent' ? '保存意向并看判断' : '使用真实参数测算' }}</button>
-        <button class="pen-secondary" @tap="saveAndLeave">暂存退出</button>
+        <view v-if="kind === 'intent'">
+          <template v-if="!intentDetails"><text class="pen-label">演出类型（可选）</text><view class="pen-type-options"><button v-for="type in types" :key="type.key" class="pen-secondary" :class="(draft.type || '') === type.key ? 'pen-selected' : ''" @tap="updateDraft('type',type.key)">{{ type.title }}</button></view></template>
+          <template v-if="prefix==='B' && !intentDetails">
+            <button class="pen-secondary pen-wide" @tap="showIntakeExtra=!showIntakeExtra">{{ showIntakeExtra ? '收起项目参数' : '日期、票档与费用（可选）' }}</button>
+            <view v-if="showIntakeExtra">
+              <view v-for="field in intakeExtraFields" :key="field.key" class="pen-field">
+                <text class="pen-label">{{ field.label }}</text>
+                <input class="pen-input" :type="field.numeric?'number':'text'" :value="draft[field.key] == null ? '' : String(draft[field.key])" :placeholder="field.numeric?'待补齐':'年-月-日'" @input="updateDraft(field.key,$event.detail.value)"/>
+              </view>
+              <text class="pen-label">票档</text>
+              <view v-for="(tier,index) in draft.ticket_tiers || []" :key="index" class="pen-field">
+                <input class="pen-input" placeholder="票档名称" :value="tier.name || ''" @input="updateIntakeTier(index,'name',$event.detail.value)"/>
+                <input class="pen-input" type="number" placeholder="票价（元）" :value="String(tier.price ?? '')" @input="updateIntakeTier(index,'price',$event.detail.value)"/>
+                <input class="pen-input" type="number" placeholder="张数" :value="String(tier.quantity ?? '')" @input="updateIntakeTier(index,'quantity',$event.detail.value)"/>
+                <button class="pen-secondary" @tap="removeIntakeTier(index)">移除票档</button>
+              </view>
+              <button class="pen-secondary" @tap="addIntakeTier">添加票档</button>
+            </view>
+          </template>
+          <button v-if="lightIntent && !intentDetails" class="pen-secondary pen-wide" @tap="go('B02D')">补充描述或已有资料（可选）</button>
+          <template v-else><text v-if="intentDetails" class="pen-label">你的想法</text><textarea class="pen-input pen-textarea" :value="draft.description || ''" placeholder="补充演出想法（可选）" @input="updateDraft('description',$event.detail.value)" /></template>
+          <template v-if="intentDetails"><button class="pen-secondary pen-wide" :disabled="!projectId" @tap="openChat">通过数据助手处理已有资料</button><text v-if="!projectId" class="pen-muted">保存意向并选择当前项目后，可以处理附件。</text></template>
+          <view class="pen-glass pen-inline-note"><text class="pen-muted">{{ intentDetails ? '没有来源不补数值。整理结果确认后才写入意向。' : '先获得资料与下一步，不必现在确认场馆、版权、资金或票务。' }}</text></view>
+          <text v-if="lightIntent && !intentDetails" class="pen-muted">退出可暂存；再次进入继续填写。</text>
+        </view>
+        <text v-if="error" class="pen-muted pen-error">{{ error }}</text>
+        <template v-if="!lightIntent"><button class="pen-primary" :disabled="busy" @tap="submit">{{ busy ? '正在处理…' : kind === 'intent' ? '保存意向并看判断' : '使用真实参数测算' }}</button><button class="pen-secondary" @tap="saveAndLeave">暂存退出</button></template>
       </view>
-      <view v-if="kind === 'next'" class="pen-glass"><text class="pen-label">先做一件有帮助的事</text><text class="pen-muted">我来填，或邀请有权限的成员协作。</text><button class="pen-primary" @tap="go('B29')">先补关键资料</button><button class="pen-secondary" @tap="go('B17')">比较其他方案</button><button class="pen-secondary" @tap="saveAndLeave">先保留意向</button><text class="pen-muted">此时无需签署。正式开票、付款或执行前，再核对对应材料和权限。</text></view>
-      <view v-if="kind === 'judgment'" class="pen-glass"><text class="pen-label">依据与缺项</text><text class="pen-muted">{{ judgment || '已有意向已保存。报价、场馆成本和需求依据待核验；目前不能给出可靠的盈利测算。' }}</text><button class="pen-primary" :disabled="busy || !projectId" @tap="analyze">{{ busy ? '正在生成判断…' : '读取资料并生成报告' }}</button><button class="pen-secondary" @tap="go('B13')">决定下一步</button><button class="pen-secondary" @tap="go('B02c')">补充报价与成本</button></view>
-      <view v-if="projectId && !['intent','home','next'].includes(kind)" class="pen-row"><text class="pen-muted">当前项目 #{{ projectId }}</text><button class="pen-small pen-secondary" @tap="showProjects = !showProjects; loadProjects()">切换项目</button></view>
-      <view v-if="showProjects || !projectId && !['intent','home','next','overview','users','sources'].includes(kind)" class="pen-glass"><text class="pen-label">选择当前项目</text><text v-if="!projects.length" class="pen-muted">暂无记录</text><button v-for="project in projects" :key="project.id" class="pen-secondary" @tap="pickProject(project.id)">{{ project.name }}</button></view>
-      <view v-if="loading" class="pen-state">正在加载…</view>
-      <view v-if="error && !['intent','finance'].includes(kind)" class="pen-glass"><text class="pen-error">{{ error }}</text><button class="pen-secondary" @tap="load">重试</button></view>
+      <template v-if="code === 'B02d'">
+        <button class="pen-primary" @tap="go(projectId ? 'B12' : 'B02')">{{ projectId ? '查看当前判断' : '继续填写意向' }}</button>
+        <text class="pen-label pen-home-section">资料与协作</text>
+        <view v-for="item in intentLinks" :key="item.code" class="pen-detail-link"><view><text class="pen-label">{{ item.title }}</text><text class="pen-muted">{{ item.note }}</text></view><button class="pen-small pen-secondary" @tap="go(item.code)">去补充</button></view>
+        <text class="pen-label pen-home-section">进入执行时再检查</text>
+        <button class="pen-secondary pen-wide" @tap="go('B30')">开票、付款与执行条件</button>
+      </template>
+      <template v-else-if="code === 'B13a'">
+        <view class="pen-glass pen-home-resume-featured"><text class="pen-eyebrow">{{ draftTitle ? '已保存到本机草稿' : '暂无可恢复的草稿' }}</text><text class="pen-label">{{ draftTitle || '我的演出意向' }}</text><text class="pen-muted">已提交的项目可以从项目列表查看。</text><button v-if="draftTitle" class="pen-secondary" @tap="go('B11')">查看保存内容</button></view>
+        <button v-if="projectId" class="pen-secondary pen-wide" @tap="go('B12')">再看判断</button>
+      </template>
+      <template v-else-if="kind === 'next'"><view class="pen-glass pen-inline-note"><text class="pen-label">先做一件有帮助的事</text><text class="pen-muted">我来填，或邀请有权限的成员协作。</text></view><view v-for="item in nextLinks" :key="item.code" class="pen-detail-link"><view><text class="pen-label">{{ item.title }}</text><text class="pen-muted">{{ item.note }}</text></view><button class="pen-small pen-secondary" @tap="item.code ? go(item.code) : keepIntent()">{{ item.action }}</button></view><text class="pen-muted">此时无需签署。正式开票、付款或执行前，再核对对应材料和权限。</text></template>
+      <view v-if="kind === 'judgment' && loading" class="pen-glass pen-inline-note"><text class="pen-label">正在整理已有资料</text><text class="pen-muted">离开后也能继续填写已暂存的内容。</text></view>
+      <view v-else-if="kind === 'judgment' && error" class="pen-glass pen-inline-note"><text class="pen-label">无法读取资料</text><text class="pen-muted">{{ error }}</text><button class="pen-primary" @tap="load">重试</button><button class="pen-secondary" @tap="go('B02')">查看已有输入</button></view>
+      <template v-else-if="kind === 'judgment'">
+        <view class="pen-glass pen-inline-note"><text class="pen-label">当前判断</text><text class="pen-muted">{{ judgment || '报价、场馆成本和需求依据待核验；目前不能给出可靠的盈利测算。' }}</text></view>
+        <text class="pen-muted">资料不足不会阻止保存或比较其他方案。</text>
+        <text class="pen-label pen-home-section">依据与缺项</text>
+        <view class="pen-detail-link"><view><text class="pen-label">公开资料</text><text class="pen-muted">查看资料时保留来源与日期。</text></view><button class="pen-small pen-secondary" :disabled="busy || !projectId" @tap="analyze">{{ busy ? '正在生成判断…' : '读取资料并生成报告' }}</button></view>
+        <view class="pen-detail-link"><view><text class="pen-label">报价与成本</text><text class="pen-muted">预算上限不等于已到账资金。</text></view><button class="pen-small pen-secondary" @tap="go('B02c')">去补充</button></view>
+      </template>
+      <view v-if="prefix !== 'AD' && projectId && !['intent','home','next'].includes(kind)" class="pen-row"><text class="pen-muted">当前项目 #{{ projectId }}</text><button class="pen-small pen-secondary" @tap="openProjects">切换项目</button></view>
+      <view v-if="prefix !== 'AD' && !projectId && !['intent','home','next','overview','users','sources','venues'].includes(kind)" class="pen-glass"><text class="pen-label">选择当前项目</text><button class="pen-secondary" @tap="openProjects">查看项目列表</button></view>
+      <template v-if="code === 'B03'">
+        <view class="pen-glass pen-venue-selected"><text class="pen-chip">{{ draft.venue_id ? '已选用' : '待选择' }}</text><text class="pen-title">{{ draft.venue || '未选择场馆' }}</text><text class="pen-muted">{{ draft.venue_source || draft.city || '请选择有来源的场馆资料。' }}</text></view>
+        <text class="pen-label pen-home-section">回填预览</text>
+        <view v-for="field in venuePreview" :key="field.label" class="pen-glass pen-venue-field"><text class="pen-label">{{ field.label }}</text><text class="pen-muted">{{ field.value }}</text></view>
+        <text v-if="choosingVenue" class="pen-label pen-home-section">可选场馆</text>
+      </template>
+      <template v-if="code === 'B02a'">
+        <view v-for="field in venueFields" :key="field.key" class="pen-field"><text class="pen-label">{{ field.label }}</text><input class="pen-input" :value="draft[field.key] || ''" :placeholder="field.placeholder" @input="editVenueField(field.key,$event.detail.value)" /></view>
+        <button class="pen-secondary pen-wide" @tap="go('B03')">选择已有场馆</button>
+        <view class="pen-glass pen-inline-note"><text class="pen-muted">选择场馆后回填城市、容量与来源。未核验的报价与档期保持待确认。</text></view>
+      </template>
+      <view v-if="loading && kind !== 'judgment'" class="pen-state">正在加载…</view>
+      <view v-if="error && !['intent','finance','judgment'].includes(kind)" class="pen-glass"><text class="pen-error">{{ error }}</text><button class="pen-secondary" @tap="load">重试</button></view>
       <template v-if="!loading && !error">
         <view v-if="resultFields.length" class="pen-glass"><text class="pen-label">当前版本结果</text><view class="pen-row" v-for="field in resultFields" :key="field.label"><text class="pen-muted">{{ field.label }}</text><text>{{ field.value }}</text></view></view>
         <view v-if="kind === 'reports'" class="pen-glass"><text class="pen-label">固定版本报告</text><text class="pen-muted">Word 与 Excel 为可编辑文件，PDF 为文本预览。</text><button v-if="['B','I'].includes(prefix)" class="pen-primary" :disabled="busy || !projectId" @tap="analyze">分析并生成五份报告</button></view>
-        <view v-for="row in rows" :key="row.id" class="pen-glass">
+        <text v-if="hasEvidenceLayout" class="pen-label pen-home-section">结果、证据与下一步处理</text>
+        <view v-for="row in visibleRows" :key="row.id" class="pen-glass">
           <view class="pen-row"><text class="pen-label">{{ row.title }}</text><text v-if="row.status" class="pen-chip">{{ statusText(row.status) }}</text></view>
           <view v-for="field in row.fields" :key="field.label" class="pen-row"><text class="pen-muted">{{ field.label }}</text><text>{{ field.label === '状态' ? statusText(field.value) : field.value }}</text></view>
-          <button v-if="['home','overview'].includes(kind)" class="pen-secondary" @tap="pickProject(row.raw.id); go(prefix === 'B' ? 'B12' : prefix+'02')">查看项目</button>
+          <button v-if="['home','overview'].includes(kind)" class="pen-secondary" @tap="openProjectDetail(row.raw.id)">查看项目</button>
           <button v-if="kind === 'venues'" class="pen-secondary" @tap="pickVenue(row.raw)">选用并回填</button>
           <view v-if="kind === 'tasks' && prefix === 'B'" class="pen-actions"><button class="pen-small pen-secondary" :disabled="busy" @tap="taskAction(row.raw,'accept')">接收待办</button><button class="pen-small pen-secondary" :disabled="busy" @tap="taskAction(row.raw,'submit')">提交结果</button></view>
           <view v-if="kind === 'reports'"><view v-for="file in row.raw.files" :key="file.key" class="pen-row"><text class="pen-muted">{{ file.title }}</text><button class="pen-small pen-secondary" :disabled="busy || file.status !== 'completed'" @tap="openReport(row.raw,file.key,false)">打开</button></view><button v-if="row.raw.status !== 'completed'" class="pen-secondary" :disabled="busy" @tap="retryReport(row.raw.id)">重试失败报告</button></view>
         </view>
-        <view v-if="!rows.length && !['intent','next','home','judgment','permission'].includes(kind)" class="pen-glass pen-state">暂无记录</view>
-        <view v-if="kind === 'home'" class="pen-glass"><text class="pen-label">已有项目？</text><text class="pen-muted">去项目页继续当前任务。</text><button class="pen-secondary" @tap="showProjects = true; loadProjects()">查看项目</button></view>
-        <view v-for="panel in secondaryPanels" :key="panel.title" class="pen-glass"><text class="pen-label">{{ panel.title }}</text><text class="pen-muted">{{ kind === 'ticketing' ? '实际销量、退款、核销与结算以项目级授权数据和回执为准。' : '暂无记录' }}</text></view>
+        <view v-if="!rows.length && (code !== 'B03' || choosingVenue) && !['intent','next','home','judgment','permission'].includes(kind)" class="pen-glass pen-state">暂无记录</view>
+        <view v-if="kind === 'ticketing'" class="pen-glass"><text class="pen-label">授权与来源</text><text class="pen-muted">实际销量、退款、核销与结算以项目级授权数据和回执为准。</text></view>
       </template>
       <view v-if="message" class="pen-glass"><text class="pen-muted">{{ message }}</text></view>
       <view v-if="kind === 'sources'" class="pen-glass"><text class="pen-label">接入与授权边界</text><text class="pen-muted">公开搜索资料仅作待核验证据。票务实绩需要项目级只读授权。</text></view>
       <view v-if="code === 'AD04'" class="pen-glass"><text class="pen-label">账号与数据维护</text><button class="pen-secondary" @tap="go('AD01')">创建角色账号</button><button class="pen-secondary" @tap="go('AD02')">数据接入</button></view>
-      <view class="pen-glass"><text class="pen-label">当前客户空间</text><text class="pen-muted">{{ tenantName }}</text><button class="pen-secondary" @tap="switchSpace">切换客户空间</button><button class="pen-secondary" @tap="signOut">退出登录</button></view>
+      </template>
+      <view v-if="showAccount" class="pen-project-overlay">
+        <view class="pen-project-backdrop" @tap="showAccount = false" />
+        <view class="pen-project-sheet"><view class="pen-row"><text class="pen-label">当前客户空间</text><button class="pen-small pen-secondary" @tap="showAccount = false">关闭</button></view><text class="pen-muted">{{ tenantName }}</text><button class="pen-secondary" @tap="switchSpace">切换客户空间</button>
+          <button v-if="s.token && prefix!=='AD'" class="pen-secondary" @tap="showAccount=false; openPreferences()">个人关注</button>
+          <!-- #ifdef MP-WEIXIN -->
+          <button class="pen-secondary" @tap="openSharePage">分享小程序</button>
+          <!-- #endif -->
+          <button class="pen-secondary" @tap="signOut">退出登录</button></view>
+      </view>
     </template>
-    <view class="pen-bottom"><view class="pen-tab" @tap="go(homeCode)"><text class="pen-icon">⌂</text><text>首页</text></view><view class="pen-tab" @tap="showProjects = true; loadProjects()"><text class="pen-icon">▤</text><text>项目</text></view><view class="pen-tab" @tap="go(prefix === 'B' ? 'B10' : prefix+'02')"><text class="pen-icon">☑</text><text>待办</text></view><view class="pen-tab" @tap="showMenu = !showMenu"><text class="pen-icon">◉</text><text>我的</text></view></view>
+    <view v-if="allowed && actionBar" class="pen-bottom pen-action-bar">
+      <button v-if="actionBar.secondary" class="pen-secondary" @tap="secondaryAction">{{ actionBar.secondary }}</button>
+      <button class="pen-primary" :disabled="busy" @tap="primaryAction">{{ busy ? '正在处理…' : actionBar.primary }}</button>
+    </view>
+    <view v-else class="pen-bottom">
+      <view class="pen-tab" @tap="go(homeCode)"><image class="pen-tab-icon" src="/static/icons/tab-home.svg" mode="aspectFit" /><text>首页</text></view>
+      <view v-if="prefix !== 'AD' && allowed && kind !== 'permission'" class="pen-tab pen-project-tab" hover-class="pen-tab-pressed" @tap="openProjects"><image class="pen-tab-icon" src="/static/icons/tab-projects.svg" mode="aspectFit" /><text>项目</text></view>
+      <view v-if="allowed && kind !== 'permission'" class="pen-tab pen-assistant-tab" hover-class="pen-tab-pressed" @tap="openChat"><image class="pen-tab-icon" src="/static/icons/tab-assistant.svg" mode="aspectFit" /><text>数据助手</text></view>
+      <view class="pen-tab" @tap="go(prefix === 'B' ? 'B10' : prefix+'02')"><image class="pen-tab-icon" src="/static/icons/tab-tasks.svg" mode="aspectFit" /><text>待办</text></view>
+      <view class="pen-tab" @tap="showAccount = !showAccount"><image class="pen-tab-icon" src="/static/icons/tab-account.svg" mode="aspectFit" /><text>我的</text></view>
+    </view>
+    <view v-if="showProjects" class="pen-project-overlay">
+      <view class="pen-project-backdrop" @tap="showProjects = false" />
+      <view class="pen-project-sheet">
+        <view class="pen-row"><text class="pen-label">选择当前项目</text><button class="pen-small pen-secondary" @tap="showProjects = false">关闭</button></view>
+        <scroll-view class="pen-project-scroll" :scroll-y="true">
+          <text v-if="projectsLoading" class="pen-muted">正在加载项目…</text>
+          <view v-if="projectsError"><text class="pen-error">{{ projectsError }}</text><button class="pen-secondary" @tap="loadProjects">重试</button></view>
+          <text v-else-if="!projectsLoading && !projects.length" class="pen-muted">暂无记录</text>
+          <button v-for="project in projects" :key="project.id" class="pen-secondary pen-project-option" @tap="pickProject(project.id)">{{ project.name }}{{ Number(project.id) === projectId ? ' · 当前' : '' }}</button>
+        </scroll-view>
+      </view>
+    </view>
   </view>
 </template>
 <script setup lang="uts">
 import { ref, computed, onMounted, onUnmounted } from 'vue'
+import DataAssistant from './DataAssistant.uvue'
+import {mergeIntentInput,intakeDateFields,intakeNumericFields,projectTypes} from '../services/harness.js'
+import { onShow } from '@dcloudio/uni-app'
 import LoginPanel from './LoginPanel.uvue'
 import UserCreate from './UserCreate.uvue'
 import CollaborationPanel from './CollaborationPanel.uvue'
+import ArtistPanel from './ArtistPanel.uvue'
+import AudienceBoard from './AudienceBoard.uvue'
+import BrandPanel from './BrandPanel.uvue'
+import BrandMobileBoard from './BrandMobileBoard.uvue'
+import GovernmentMobile from './GovernmentMobile.uvue'
+import ProjectSteps from './ProjectSteps.uvue'
 import manifest from '../pen/manifest.js'
 import { category, queryFor, roles, rolePrefix, canVisit, displayRows, sourceRows, cleanText } from '../services/domain.js'
-import { session, readDraft, saveDraft, currentProject, setProject, request, navigate, logout, contextKey } from '../services/request.js'
+import { session, readDraft, saveDraft, selectProjectDraft, startIntent, currentProject, setProject, request, navigate, logout } from '../services/request.js'
 import { makeWorkflow } from '../services/workflow.js'
+import { projectDynamics, activityText } from '../services/projectDynamics.js'
 import { runtime } from '../services/platform.js'
+import {openSharePage} from '../services/share.js'
+import {openPreferences} from '../services/preferences.js'
 const props=defineProps({code:{type:String,required:true}})
 const code=props.code, screen=manifest.mobile.find(p=>p.code===code)
 const kind=category(screen), s=session(), prefix=rolePrefix[s.user?.can_manage_users ? 'Admin' : s.user?.group_code] || 'C'
 const roleName=roles[prefix] || '工作区', tenantName=s.tenant?.name || '暂无记录'
 const allowed=kind==='login' || canVisit(screen,s.user), homeCode=prefix==='AD'?'AD04':prefix+'01'
-const projectId=ref(currentProject()), projects=ref<any[]>([]), rows=ref<any[]>([]), data=ref<any>(null)
+const projectId=ref(currentProject()), projects=ref<any[]>([]), rows=ref<any[]>([])
 const draftKind=computed(()=>kind==='finance'?'finance-'+projectId.value:'intent')
 const draft=ref(readDraft(runtime,draftKind.value))
 const loading=ref(false), busy=ref(false), error=ref(''), message=ref(''), judgment=ref(''), resultFields=ref<any[]>([])
-const showProjects=ref(false), showMenu=ref(false), menuKeyword=ref(''), workflow=makeWorkflow()
-const showAssistant=ref(/D$|F\d+$|V\d+$/.test(code))
+const showProjects=ref(false), showAccount=ref(false), showCollaboration=ref(false), activityOpen=ref(false), activityError=ref(false), workflow=makeWorkflow()
+const projectsLoading=ref(false), projectsError=ref('')
+let workspaceRequest: Promise<any> | null = null
+const activityGroups=computed(()=>projectDynamics(projects.value))
+const activityGroup=computed(()=>activityGroups.value.find(group=>group.projects.length))
+const activityPreview=computed(()=>activityText(activityGroup.value?.projects || []))
+const lightBoard=screen.height===844
+const hasEvidenceLayout=screen.panels.some(panel=>panel.title==='结果、证据与下一步处理')
+const lightIntent=lightBoard && kind==='intent'
+const intentDetails=['B02D','B02F1'].includes(code)
+const showAssistant=code!=='BR09D' && /D$|F\d+$|V\d+$/.test(code) && !intentDetails
+const scenarioBoard=['B04','B04D'].includes(code)
+const editingFinance=ref(false), financeResult=ref<any>(null)
+const financeScenarios=computed(()=>[
+  {key:'conservative',label:'压力情景'},
+  {key:'neutral',label:'基准情景'},
+  {key:'optimistic',label:'乐观情景'},
+].map(item=>{
+  const result=financeResult.value?.scenarios?.[item.key]
+  const summary=result ? [
+    result.attendance == null ? '' : '人数 '+result.attendance,
+    result.net_ticket_revenue == null ? (result.revenue == null ? '' : '收入 '+result.revenue+' 元') : '净票房 '+result.net_ticket_revenue+' 元',
+    result.profit == null ? '' : '盈亏 '+result.profit+' 元',
+  ].filter(Boolean).join(' · ') : ''
+  return {label:item.label,summary:summary || '暂无测算结果'}
+}))
+const draftTitle=computed(()=>[draft.value.name,draft.value.artist_name,draft.value.city,draft.value.description].find(value=>typeof value==='string' && value.trim()) || '')
+const choosingVenue=ref(!draft.value.venue_id)
+const visibleRows=computed(()=>kind==='home' || (code==='B03' && !choosingVenue.value) ? [] : rows.value)
+const venuePreview=computed(()=>[
+  {label:'场馆',value:draft.value.venue || '待选择'},
+  {label:'可售座位',value:draft.value.venue_capacity !== '' && draft.value.venue_capacity != null ? '待核验 · 场馆容量 '+draft.value.venue_capacity+' 人' : '待核验'},
+  {label:'场租与档期',value:[draft.value.venue_cost !== '' && draft.value.venue_cost != null ? '参考报价 '+draft.value.venue_cost+' 元' : '',draft.value.schedule ? '意向日期 '+draft.value.schedule : ''].filter(Boolean).join(' · ') || '未取得核验资料，保留空白'},
+])
 let sequence=0, alive=true
-const step=kind==='intent'?1:kind==='judgment'?2:kind==='next'?3:0
-const heading=kind==='home'?'这个演出，值得继续吗？':kind==='intent'?'说说你的演出想法':kind==='judgment'?'现在能判断什么？':kind==='next'?'下一步由你决定':screen.title
-const subtitle=kind==='home'?'先说已有想法，资料可以边看边补。':kind==='intent'?'至少说清一项；其他信息可以留空。':kind==='judgment'?'先看已有依据，再补最关键的一项。':kind==='next'?'先做一件有帮助的事，随时可以回来。':'查看当前账号与项目授权范围内的记录。'
-const types=[{key:'',title:'待确定'},{key:'concert',title:'演唱会'},{key:'festival',title:'音乐节'}]
-const formFields:any[]=kind==='intent'?[{key:'artist_name',label:'艺人或阵容',numeric:false,placeholder:'输入名字，或搜索艺人库'},{key:'city',label:'意向城市',numeric:false,placeholder:'还没确定可留空'},{key:'venue',label:'意向场馆',numeric:false,placeholder:'还没确定可留空'}]:['expected_attendance','avg_ticket_price','artist_fee','venue_cost','marketing_cost','production_cost'].map((key,i)=>({key,label:['预计人数（人）','平均票价（元）','艺人费用（元）','场馆费用（元）','宣发费用（元）','制作费用（元）'][i],numeric:true,placeholder:'待补齐'}))
-const menuPages=computed(()=>manifest.mobile.filter(p=>canVisit(p,s.user) && p.title.includes(menuKeyword.value) && !/D$|F\d$|V\d$/.test(p.code)))
-const secondaryPanels=screen.panels.filter(p=>!/[成功已]|硬否决|通过|压力情景|基准情景|乐观情景|八步|身份|暂无|选用/.test(p.title)).slice(0,4)
+const step=lightIntent?1:kind==='judgment'?2:code==='B13'?3:0
+const boardCopy={
+  B11:['从上次停下的地方继续','不用重新填写，先处理当前这一步。'],
+  B02d:['我的演出意向','从当前任务开始，其他资料按需展开。'],
+  B02a:['补充场馆与档期','只补你已经知道的内容。'],
+  B03:['核对场馆信息','回填城市、场馆及容量；未核验的报价留空'],
+  B29:['先补这一项','把资料交给知道的人，不必一个人填完。'],
+  B13a:[draftTitle.value ? '意向已保存' : '查看意向草稿','这次就到这里，回来继续当前任务。'],
+}
+const kindCopy={
+  home:['这个演出，值得继续吗？','先说已有想法，资料可以边看边补。'],
+  intent:['说说你的演出想法','至少说清一项；其他信息可以留空。'],
+  judgment:['现在能判断什么？','先看已有依据，再补最关键的一项。'],
+  next:['下一步由你决定','先做一件有帮助的事，随时可以回来。'],
+}
+const copy=boardCopy[code] || (scenarioBoard ? ['看清保本压力','使用真实参数，对照三种销量情景。'] : intentDetails ? ['用自己的话补充','文字或已有资料都可以，确认后再采用。'] : kindCopy[kind]) || [screen.title,'查看当前账号与项目授权范围内的记录。']
+const [heading,subtitle]=copy
+const boardActions={
+  B03:{secondary:'重新选择',primary:'返回立项单'},
+  B02a:{secondary:'返回',primary:'保存并返回判断'},
+  B02d:{secondary:'回首页',primary:'查看当前待办'},
+  B13:{secondary:'返回判断',primary:'先补关键资料'},
+  B13a:{secondary:'',primary:'回到首页'},
+  B29:{secondary:'返回判断',primary:'查看当前待办'},
+}
+const actionBar=boardActions[code] || (scenarioBoard ? {secondary:'返回改参',primary:'看风险自检'} : intentDetails ? {secondary:'取消',primary:'返回意向并确认'} : lightIntent ? {secondary:'暂存退出',primary:'保存意向并看判断'} : kind==='judgment' ? {secondary:'改意向',primary:'决定下一步'} : null)
+const venueFields=[
+  {key:'city',label:'意向城市',placeholder:'沿用已填城市；也可修改'},
+  {key:'venue',label:'场馆',placeholder:'手填场馆名称，或选择已有场馆'},
+  {key:'schedule',label:'意向日期（可选）',placeholder:'日期还没确定，可以留空'},
+]
+const intentLinks=[
+  {code:'B02a',title:'场馆与档期',note:'未确定可保留空白，选择后核对来源。'},
+  {code:'B02b',title:'艺人与版权',note:'商务补报价，法务核对本场授权。'},
+  {code:'B02c',title:'成本与资金',note:'财务核对真实参数与到账凭证。'},
+]
+const followUpLinks=intentLinks.filter(item=>item.code!=='B02b')
+const nextLinks=[
+  {code:'B29',title:'补充关键资料',note:'我来填，或邀请有权限的成员协作。',action:'去补充'},
+  {code:'B17',title:'比较其他方案',note:'查看艺人、城市或场馆的可选资料。',action:'去比较'},
+  {code:'',title:'先保留意向',note:'稍后再看；已有输入和资料保留。',action:'去暂存'},
+]
+const types=[{key:'',title:'待确定'},...Object.entries(projectTypes).map(([key,title])=>({key,title}))]
+const intakeExtraFields=[
+  ...Object.entries(intakeDateFields).map(([key,label])=>({key,label,numeric:false})),
+  ...Object.entries(intakeNumericFields).map(([key,label])=>({key,label:key==='budget_limit'?label+'（草稿）':label,numeric:true})),
+]
+const venueField={key:'venue',label:'意向场馆',numeric:false,placeholder:'还没确定可留空'}
+const formFields:any[]=kind==='intent'?(intentDetails?[venueField]:[
+  {key:'name',label:'项目名称',numeric:false,placeholder:'输入或口述项目名称'},
+  {key:'artist_name',label:'艺人或阵容',numeric:false,placeholder:'输入名字，或搜索艺人库'},
+  {key:'city',label:'意向城市',numeric:false,placeholder:'还没确定可留空'},
+  venueField,{key:'schedule',label:'档期',numeric:false,placeholder:'年-月-日，未确定可留空'},
+]):['expected_attendance','avg_ticket_price','artist_fee','venue_cost','marketing_cost','production_cost'].map((key,i)=>({key,label:['预计人数（人）','平均票价（元）','艺人费用（元）','场馆费用（元）','宣发费用（元）','制作费用（元）'][i],numeric:true,placeholder:'待补齐'}))
 function statusText(status) {return ({pending:'待核验',needs_review:'待核验',completed:'已完成',active:'已启用',failed:'加载失败，请重试',accepted:'已接收',submitted:'待验收',calculated:'已测算',verified:'已核验',pending_input:'待补齐',initiation:'立项中'})[status] || status}
 function go(next) {navigate(next)}
-function openChat(){uni.navigateTo({url:'/pages/chat/index?project_id='+projectId.value+'&return_code='+encodeURIComponent(code)})}
+const voiceIntake=ref(false)
+const showIntakeExtra=ref(intakeExtraFields.some(f=>draft.value[f.key]!=null) || Boolean(draft.value.ticket_tiers?.length))
+function addIntakeTier(){updateDraft('ticket_tiers',[...(draft.value.ticket_tiers || []),{name:'',price:'',quantity:''}])}
+function updateIntakeTier(index,key,value){updateDraft('ticket_tiers',draft.value.ticket_tiers.map((tier,i)=>i===index?{...tier,[key]:value}:tier))}
+function removeIntakeTier(index){updateDraft('ticket_tiers',draft.value.ticket_tiers.filter((_,i)=>i!==index))}
+function fillVoiceDraft(target,patch){
+  if(target!=='intent'||s.user?.group_code!=='Organizer')return
+  draft.value=mergeIntentInput(draft.value,patch);saveDraft(draft.value,runtime,'intent');voiceIntake.value=false
+  if(intakeExtraFields.some(f=>patch[f.key]!=null) || patch.ticket_tiers?.length)showIntakeExtra.value=true
+}
+function startAnotherIntent() {
+  if(!draftTitle.value){startIntent();projectId.value=0;go('B02');return}
+  uni.showModal({title:'开始另一个意向',content:'将替换本机暂存的填写内容，已创建的项目不受影响。',success:result=>{
+    if(result.confirm){startIntent();projectId.value=0;draft.value={};go('B02')}
+  }})
+}
+function secondaryAction() {
+  if(code==='B03'){choosingVenue.value=true;return}
+  if(code==='B02a'){go('B02d');return}
+  if(scenarioBoard){editingFinance.value=true;return}
+  if(intentDetails || kind==='judgment'){go('B02');return}
+  if(['B13','B29'].includes(code)){go('B12');return}
+  saveAndLeave()
+}
+function primaryAction() {
+  if(code==='B03' || intentDetails){go('B02');return}
+  if(code==='B02a'){go(projectId.value?'B12':'B02d');return}
+  if(scenarioBoard){go('B05');return}
+  if(lightIntent){submit();return}
+  if(kind==='judgment'){go('B13');return}
+  if(code==='B13a'){go(homeCode);return}
+  go(['B02d','B29'].includes(code)?'B10':'B29')
+}
+let lastChatTap=0
+function openChat(){
+  const now=Date.now()
+  if(!allowed || !s.token || now-lastChatTap<400)return
+  lastChatTap=now
+  uni.navigateTo({url:'/pages/chat/index?project_id='+projectId.value+'&return_code='+encodeURIComponent(code==='A10D'?'A10':code)})
+}
 function updateDraft(key,value) {draft.value={...draft.value,[key]:value};saveDraft(draft.value,runtime,draftKind.value)}
+function editVenueField(key,value) {
+  if(['city','venue'].includes(key) && value !== draft.value[key] && draft.value.venue_id) {
+    draft.value={...draft.value,venue_id:null,venue_source:'',venue_capacity:'',venue_cost:''}
+    message.value='城市或场馆已修改，请重新核对场馆来源与容量。'
+  }
+  updateDraft(key,value)
+}
 function errorText(e:unknown) {return e instanceof Error ? e.message : '加载失败，请重试'}
-async function loadProjects() {if(prefix==='AD' || !allowed)return;try {const result=await request('/decision/workspace');if(alive)projects.value=result.projects || []} catch(e){if(alive)error.value=errorText(e)}}
-async function pickProject(id) {setProject(id);projectId.value=Number(id);if(kind==='finance')draft.value=readDraft(runtime,draftKind.value);showProjects.value=false;await load()}
+function fetchWorkspace() {
+  if(workspaceRequest == null) {
+    const pending=request('/decision/workspace')
+    workspaceRequest=pending
+    const release=()=>{workspaceRequest=null}
+    pending.then(release,release)
+    return pending
+  }
+  return workspaceRequest
+}
+function openProjects() {if(prefix==='AD' || !allowed || !s.token)return;showProjects.value=true;loadProjects()}
+async function loadProjects() {
+  if(prefix==='AD' || !allowed || !s.token || projectsLoading.value)return
+  projectsLoading.value=true;projectsError.value=''
+  try {const result=await fetchWorkspace();if(alive){projects.value=result.projects || [];activityError.value=false}}
+  catch(e){if(alive){projectsError.value=errorText(e);activityError.value=true}}
+  finally {if(alive)projectsLoading.value=false}
+}
+function applyProject(id) {
+  if(busy.value)return
+  if(projectId.value!==Number(id)) {
+    const project=projects.value.find(p=>Number(p.id)===Number(id)) || {id}
+    selectProjectDraft(project)
+  } else setProject(id)
+  projectId.value=Number(id);draft.value=readDraft(runtime,draftKind.value)
+  resultFields.value=[];financeResult.value=null;message.value='';error.value='';choosingVenue.value=!draft.value.venue_id
+  showProjects.value=false
+}
+function openProjectDetail(id) {applyProject(id);go(prefix === 'B' ? 'B12' : prefix+'02')}
+function openActivityProject(id) {openProjectDetail(id)}
+async function pickProject(id) {
+  if(!showProjects.value || busy.value)return
+  if(['home','overview'].includes(kind)){openProjectDetail(id);return}
+  applyProject(id);await load()
+}
 async function load() {
-  if(!allowed || kind==='login')return
+  if(screen.role==='G')return
+  if(!allowed || ['login','permission'].includes(kind))return
+  if(['BR','A'].includes(screen.role)){loading.value=false;return}
   const id=++sequence, path=queryFor(screen,projectId.value)
   if(!path){loading.value=false;await loadProjects();return}
-  loading.value=true;error.value='';rows.value=[];data.value=null
+  loading.value=true;error.value='';rows.value=[];judgment.value=''
   try {
-    const result=await request(path)
+    const result=path==='/decision/workspace'?await fetchWorkspace():await request(path)
     if(id!==sequence || !alive)return
-    data.value=result;rows.value=['data','judgment'].includes(kind)?sourceRows(result):displayRows(result)
-    if(result?.projects) projects.value=result.projects
+    rows.value=['data','judgment'].includes(kind)?sourceRows(result):displayRows(result)
+    if(kind==='finance' && Array.isArray(result)) {
+      const latest=result[result.length-1]
+      financeResult.value=latest?.finance_result || null
+      if(latest?.input_snapshot) {
+        draft.value={...latest.input_snapshot,...readDraft(runtime,draftKind.value)}
+        saveDraft(draft.value,runtime,draftKind.value)
+      }
+    }
+    if(result?.projects){projects.value=result.projects;activityError.value=false}
     if(kind==='judgment') judgment.value=cleanText(result.summary || result.notice || '资料与来源已读取，需核验报价、成本与授权数据。')
-  } catch(e){if(id===sequence)error.value=errorText(e)}
+  } catch(e){if(id===sequence){error.value=errorText(e);if(kind==='home')activityError.value=true}}
   finally {if(id===sequence)loading.value=false}
 }
 async function perform(action) {if(busy.value)return;busy.value=true;error.value='';message.value='';try{await action()}catch(e){error.value=errorText(e)}finally{busy.value=false}}
-async function submit() {await perform(async()=>{if(kind==='intent'){const result=await workflow.createIntent(draft.value);if(result){projectId.value=result.id;go('B12')}}else{const result=await workflow.calculate(draft.value);resultFields.value=displayRows([{name:'测算',...result}])[0].fields;message.value='测算结果已返回，需负责人核验。'}})}
+async function submit() {await perform(async()=>{if(kind==='intent'){const result=await workflow.createIntent(draft.value);if(result){projectId.value=result.id;go('B12')}}else{const result=await workflow.calculate(draft.value);if(scenarioBoard)financeResult.value=result;else resultFields.value=displayRows([{name:'测算',...result}])[0].fields;message.value='测算结果已返回，需负责人核验。'}})}
 function saveAndLeave(){saveDraft(draft.value,runtime,draftKind.value);go(homeCode)}
+function keepIntent(){saveDraft(draft.value,runtime,draftKind.value);go('B13a')}
 async function analyze(){await perform(async()=>{const job=await workflow.analyze();const suite=job?.result?.report_suite;message.value=suite?.status==='completed'?'五份报告已归档；请核验缺项与结论。':suite?.status==='failed'?'报告生成失败，请重试。':'生成请求已返回，请刷新查看各文件状态。';await load()})}
 async function retryReport(id){await perform(async()=>{await workflow.retryReport(id);await load()})}
 async function openReport(suite,key,preview){await perform(()=>workflow.openReport(suite,key,preview))}
-function pickVenue(row) {const c=row.context || row;updateDraft('venue_id',c.venue_id || c.id);updateDraft('venue',row.title || row.name);updateDraft('city',c.city || '');updateDraft('venue_capacity',typeof c.capacity==='number'?c.capacity:'');updateDraft('venue_cost',typeof c.quote==='number'?c.quote:'');message.value='场馆、城市与已有容量报价已回填。'}
+function pickVenue(row) {
+  const c=row.context || row
+  draft.value={...draft.value,venue_id:c.venue_id || c.id,venue:row.title || row.name,city:c.city || '',venue_source:c.source || '',venue_capacity:typeof c.capacity==='number'?c.capacity:'',venue_cost:typeof c.quote==='number'?c.quote:''}
+  saveDraft(draft.value,runtime,draftKind.value)
+  choosingVenue.value=false
+  message.value='场馆资料已回填至意向草稿。'
+}
 async function taskAction(row,action) {if(action==='accept'){await perform(async()=>{await workflow.task(row.id,action);await load()});return}uni.showModal({title:'提交待办结果',editable:true,placeholderText:'填写真实交付结果',success:async result=>{const content=result.content || '';if(result.confirm && content.trim())await perform(async()=>{await workflow.task(row.id,'submit',content);await load()})}})}
-async function switchSpace() {await perform(async()=>{const result=await request('/miniapp/screens/S02');const items=result.items || [];uni.showActionSheet({itemList:items.map(i=>i.title),success:async choice=>{const id=items[choice.tapIndex].context.tenant_id;await perform(async()=>{const changed=await request('/tenants/switch?tenant_id='+id,'POST',{});if(!changed.token || changed.current_tenant.id!==id)throw new Error('空间切换失败，请重试');uni.setStorageSync('starhub-token',changed.token);uni.setStorageSync('starhub-tenant',changed.current_tenant);uni.reLaunch({url:'/pages/'+homeCode.toLowerCase()+'/index'})})}})})}
+async function switchSpace() {
+  let items:any[]=[]
+  await perform(async()=>{const result=await request('/miniapp/screens/S02');items=result.items || []})
+  if(error.value)return
+  if(!items.length){message.value='暂无记录';return}
+  uni.showActionSheet({itemList:items.map(i=>i.title),success:async choice=>{
+    const id=Number(items[choice.tapIndex]?.context?.tenant_id)
+    await perform(async()=>{
+      if(!Number.isSafeInteger(id) || id<1)throw new Error('空间切换失败，请重试')
+      const changed=await request('/tenants/switch?tenant_id='+id,'POST',{})
+      if(!changed?.token || Number(changed.current_tenant?.id)!==id)throw new Error('空间切换失败，请重试')
+      uni.setStorageSync('starhub-token',changed.token);uni.setStorageSync('starhub-tenant',changed.current_tenant)
+      uni.reLaunch({url:'/pages/'+homeCode.toLowerCase()+'/index'})
+    })
+  }})
+}
 function signOut(){logout();uni.reLaunch({url:'/pages/x00/index'})}
-onMounted(()=>{if(!s.token && kind!=='login'){uni.reLaunch({url:'/pages/x00/index'});return}if(showAssistant.value && allowed)openChat();loadProjects();load()})
+let mounted=false
+onShow(()=>{
+  if(!mounted || kind==='login' || !allowed)return
+  const now=session()
+  if(now.token!==s.token || now.tenant?.id!==s.tenant?.id){uni.reLaunch({url:'/pages/x00/index'});return}
+  if(screen.role==='C')return
+  projectId.value=currentProject();draft.value=readDraft(runtime,draftKind.value);choosingVenue.value=!draft.value.venue_id
+  load()
+})
+onMounted(()=>{mounted=true;if(kind==='login')return;if(!s.token){uni.reLaunch({url:'/pages/x00/index'});return}if(screen.role==='C')return;if(showAssistant && allowed && screen.role!=='G')openChat();load()})
 onUnmounted(()=>{alive=false;sequence++})
 </script>
+
+<style scoped>
+.pen-activity { margin-top:9px; border:1px solid #c5dbf5; border-radius:11px; background:#f3f8ff; }
+.pen-activity-trigger { display:flex; flex-direction:row; align-items:center; gap:7px; width:100%; min-height:38px; margin:0; padding:6px 10px; line-height:1.3; text-align:left; background:#f3f8ff; border-radius:11px; }
+.pen-activity-trigger::after { border:0; }
+.pen-activity-icon { flex-shrink:0; width:20px; height:16px; }
+.pen-activity-badge { flex-shrink:0; padding:4px 6px; border-radius:6px; background:#e4efff; color:#1766b0; font-size:11px; }
+.pen-activity-toggle { flex-shrink:0; font-size:11px; color:#31547a; }
+.pen-activity-preview { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:#31547a; font-size:12px; }
+.pen-activity-body { padding:8px 10px; }
+.pen-activity-group { display:flex; flex-direction:column; align-items:flex-start; gap:4px; padding:6px 0; }
+</style>

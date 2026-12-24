@@ -39,7 +39,7 @@ it('explains missing artist binding and does not invent opportunities', async ()
   getArtistWorkspace.mockResolvedValue({ data: { data: { artist: null, projects: [] } } })
   renderPage(<ArtistWorkspace />)
   expect(await screen.findByText('尚未关联艺人资料')).toBeInTheDocument()
-  expect(screen.getByText(/请联系管理员/)).toBeInTheDocument()
+  expect(screen.getByRole('link', {name:'填写我的艺人资料'})).toHaveAttribute('href','/collaboration')
 })
 
 it('renders bound artist profile with labeled structured values and real opportunities', async () => {

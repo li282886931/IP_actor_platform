@@ -2,6 +2,31 @@ from sqlalchemy import JSON, Column, DateTime, ForeignKey, Integer, String, Uniq
 from app.database import Base
 
 
+class BrandDiscovery(Base):
+    __tablename__ = "brand_discovery"
+    project_id = Column(Integer, ForeignKey("projects.id", ondelete="CASCADE"), primary_key=True)
+    tenant_id = Column(Integer, ForeignKey("tenants.id"), nullable=False, index=True)
+    scope = Column(String(24), nullable=False)
+    brand_user_ids = Column(JSON, nullable=False)
+    rights_types = Column(JSON, nullable=False)
+    revision = Column(Integer, nullable=False, default=1)
+    __mapper_args__ = {"version_id_col": revision}
+
+
+class BrandInterest(Base):
+    __tablename__ = "brand_interests"
+    __table_args__ = (UniqueConstraint("project_id", "brand_user_id", name="uq_brand_interest_project_user"),)
+    id = Column(Integer, primary_key=True)
+    tenant_id = Column(Integer, ForeignKey("tenants.id"), nullable=False, index=True)
+    project_id = Column(Integer, ForeignKey("projects.id", ondelete="CASCADE"), nullable=False)
+    brand_user_id = Column(Integer, ForeignKey("users.id"), nullable=False)
+    note = Column(String(1000), nullable=False)
+    status = Column(String(24), nullable=False)
+    review_note = Column(String(500), nullable=False, default="")
+    revision = Column(Integer, nullable=False, default=1)
+    __mapper_args__ = {"version_id_col": revision}
+
+
 class ProjectGrant(Base):
     __tablename__ = "project_grants"
     __table_args__ = (UniqueConstraint("project_id", "user_id", name="uq_project_grant_user"),)

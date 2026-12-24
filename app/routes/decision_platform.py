@@ -18,19 +18,20 @@ from app.schemas.collaboration import RequestIn
 from app.services.decision_catalog import builtin_catalog
 from app.services.auth import resolve_request_context
 from app.services.project_data import build_project_data, snapshot_access
+from app.services.project_weather import project_forecast
 from app.services.collaboration import history, mutate, project_access, serialize
 from app.services.decision_platform import DEFAULT_CONFIG, calculate_record, calculate_scenarios, evaluate_decision
 
 router = APIRouter()
 ROLES = {
-    "brand_match": {"B", "Brand"}, "city_fit": {"B", "G"}, "artist_benchmark": {"B", "Artist"},
-    "incremental": {"B"}, "sponsorship": {"B", "Brand"}, "investment": {"Investor"},
-    "asset": {"G"}, "impact": {"G"}, "artist_post": {"Artist"}, "artist_metrics": {"Artist"},
-    "wishlist": {"C"}, "checkin": {"C"}, "comment": {"C", "Artist"},
+    "brand_match": {"Organizer", "Brand"}, "city_fit": {"Organizer", "Government"}, "artist_benchmark": {"Organizer", "Artist"},
+    "incremental": {"Organizer"}, "sponsorship": {"Organizer", "Brand"}, "investment": {"Investor"},
+    "asset": {"Government"}, "impact": {"Government"}, "artist_post": {"Artist"}, "artist_metrics": {"Artist"},
+    "wishlist": {"Audience"}, "checkin": {"Audience"}, "comment": {"Audience", "Artist"},
 }
 FINANCE_KINDS = {"incremental", "investment"}
 AUXILIARY_KINDS = {"brand_match", "city_fit", "artist_benchmark"}
-RULE_READ_ROLES = {"B", "Investor", "Brand", "G", "Artist"}
+RULE_READ_ROLES = {"Organizer", "Investor", "Brand", "Government", "Artist"}
 
 
 def context(db=Depends(get_db), authorization: str = Header(default=""), x_tenant_id: str = Header(default="")):
@@ -42,9 +43,15 @@ def require_role(ctx, roles):
         raise HTTPException(403, "当前角色无此操作权限")
 
 
+@router.get("/projects/{project_id}/weather-forecast")
+def weather_forecast(project_id: int, db=Depends(get_db), ctx=Depends(context)):
+    project = project_access(db, ctx, project_id)
+    return json_ok(project_forecast(db, ctx, project))
+
+
 @router.post("/decision/projects/{project_id}/scenarios")
 def scenarios(project_id: int, body: ScenarioIn, db=Depends(get_db), ctx=Depends(context)):
-    require_role(ctx, {"B", "Investor"})
+    require_role(ctx, {"Organizer", "Investor"})
     project_access(db, ctx, project_id, duty="finance")
     return json_ok(calculate_scenarios(body.model_dump(mode="json")))
 
@@ -103,7 +110,7 @@ def catalog(db=Depends(get_db), ctx=Depends(context)):
 
 @router.post("/decision/catalog/install")
 def install_catalog(body: RequestIn, db=Depends(get_db), ctx=Depends(context)):
-    require_role(ctx, {"B"})
+    require_role(ctx, {"Organizer"})
     from app.schemas.decision_platform import RuleConfig
     catalog = builtin_catalog()
     config = RuleConfig.model_validate(catalog["config"]).model_dump(mode="json")
@@ -117,14 +124,14 @@ def install_catalog(body: RequestIn, db=Depends(get_db), ctx=Depends(context)):
 
 @router.post("/decision/rules")
 def create_rule(body: RuleIn, db=Depends(get_db), ctx=Depends(context)):
-    require_role(ctx, {"B"})
+    require_role(ctx, {"Organizer"})
     return json_ok(mutate(db, ctx, "v5/rules", body, lambda: new_rule(
         db, ctx, body.name, body.config.model_dump(mode="json"), body.source, body.reviewed, body.parent_id)))
 
 
 @router.post("/projects/{project_id}/report")
 def create_report(project_id: int, body: ReportIn, db=Depends(get_db), ctx=Depends(context)):
-    require_role(ctx, {"B"})
+    require_role(ctx, {"Organizer"})
     project = project_access(db, ctx, project_id, duty="manage")
     rule = get_rule(db, ctx, body.rule_version_id)
     inputs = body.inputs.model_dump(mode="json")
@@ -161,7 +168,8 @@ def create_report(project_id: int, body: ReportIn, db=Depends(get_db), ctx=Depen
 @router.get("/projects/{project_id}/report")
 def latest_report(project_id: int, db=Depends(get_db), ctx=Depends(context)):
     project_access(db, ctx, project_id, duty="finance")
-    row = db.query(DecisionReport).filter_by(project_id=project_id).order_by(DecisionReport.id.desc()).first()
+    row = db.query(DecisionReport).filter_by(
+        tenant_id=ctx.tenant.id, project_id=project_id).order_by(DecisionReport.id.desc()).first()
     if row:
         snapshot_access(db, ctx, row.inputs.get('connected_data'))
     return json_ok(serialize(row) if row else None)
@@ -176,7 +184,7 @@ def replay_report(report_id: int, db=Depends(get_db), ctx=Depends(context)):
 
 @router.post("/decision/reports/{report_id}/verify")
 def verify_report(report_id: int, body: ReviewIn, db=Depends(get_db), ctx=Depends(context)):
-    require_role(ctx, {"B"})
+    require_role(ctx, {"Organizer"})
     row = report_access(db, ctx, report_id, manage=True)
     proof(db, row.project_id, list(set(body.evidence_ids + row.inputs.get("evidence_ids", []))), verified=True, required=True)
     rule = get_rule(db, ctx, row.rule_version_id)
@@ -193,7 +201,7 @@ def verify_report(report_id: int, body: ReviewIn, db=Depends(get_db), ctx=Depend
 
 @router.put("/projects/{project_id}/actuals")
 def put_actuals(project_id: int, body: ActualsIn, db=Depends(get_db), ctx=Depends(context)):
-    require_role(ctx, {"B"})
+    require_role(ctx, {"Organizer"})
     project_access(db, ctx, project_id, duty="manage")
     proof(db, project_id, body.evidence_ids, verified=body.verified, required=body.verified)
     def operation():
@@ -221,7 +229,7 @@ def put_actuals(project_id: int, body: ActualsIn, db=Depends(get_db), ctx=Depend
 
 @router.post("/reports/{report_id}/calibrate")
 def calibrate(report_id: int, body: CalibrateIn, db=Depends(get_db), ctx=Depends(context)):
-    require_role(ctx, {"B"})
+    require_role(ctx, {"Organizer"})
     row = report_access(db, ctx, report_id, manage=True)
     actual = db.query(ProjectActual).filter_by(project_id=row.project_id).first()
     if not actual or actual.actual_profit is None:
@@ -240,7 +248,7 @@ def calibrate(report_id: int, body: CalibrateIn, db=Depends(get_db), ctx=Depends
 
 @router.post("/decision/projects/{project_id}/stage")
 def advance_stage(project_id: int, body: StageIn, db=Depends(get_db), ctx=Depends(context)):
-    require_role(ctx, {"B"})
+    require_role(ctx, {"Organizer"})
     project = project_access(db, ctx, project_id, duty="manage")
     row = report_access(db, ctx, body.report_id, manage=True)
     if row.project_id != project_id:
@@ -266,7 +274,7 @@ def advance_stage(project_id: int, body: StageIn, db=Depends(get_db), ctx=Depend
         if body.stage == "review" and not db.query(ProjectActual).filter_by(project_id=project_id, status="verified").first():
             raise HTTPException(409, "复盘前请完成实际结算核验")
         before = serialize(current) if current else {"status": "initiation"}
-        gate = current or Gate(project_id=project_id, name="v5六阶段", owner_group="B")
+        gate = current or Gate(project_id=project_id, name="v5六阶段", owner_group="Organizer")
         gate.status = body.stage
         gate.required_evidence = json.dumps({"report_id": row.id, "evidence_ids": body.evidence_ids,
                                             "stop_loss_plan": body.stop_loss_plan}, ensure_ascii=False)
@@ -285,6 +293,21 @@ def record_access(db, ctx, row_id):
     if row.project_id:
         project_access(db, ctx, row.project_id, duty="finance" if row.kind in FINANCE_KINDS else "collaborate")
     return row
+
+
+def operating_record_out(db, record):
+    if record["kind"] != "sponsorship":
+        return record
+    payload = record.get("payload") or {}
+    verified = record.get("status") == "verified"
+    if verified:
+        try:
+            proof(db, record["project_id"], payload.get("evidence_ids") or [], verified=True, required=True)
+        except HTTPException:
+            verified = False
+    sales_roi = calculate_record("sponsorship", payload, verified=verified)["sales_roi"]
+    # Re-evaluate old stored results and retry receipts without changing their snapshots.
+    return {**record, "result": {**(record.get("result") or {}), "sales_roi": sales_roi}}
 
 
 @router.post("/decision/records")
@@ -351,7 +374,7 @@ def save_record(body: RecordIn, db=Depends(get_db), ctx=Depends(context)):
         db.flush()
         history(db, ctx, "operating_record", row.id, "save", before, serialize(row))
         return serialize(row)
-    return json_ok(mutate(db, ctx, "v5/records", body, operation))
+    return json_ok(operating_record_out(db, mutate(db, ctx, "v5/records", body, operation)))
 
 
 @router.post("/decision/records/{row_id}/verify")
@@ -359,7 +382,8 @@ def verify_record(row_id: int, body: ReviewIn, db=Depends(get_db), ctx=Depends(c
     row = record_access(db, ctx, row_id)
     if row.kind not in {"incremental", "sponsorship", "investment", "asset", "impact", "artist_metrics"} | AUXILIARY_KINDS:
         raise HTTPException(422, "此类记录无需经营核验")
-    proof(db, row.project_id, list(set(body.evidence_ids + row.payload.get("evidence_ids", []))), verified=True, required=True)
+    evidence_ids = sorted(set(body.evidence_ids + row.payload.get("evidence_ids", [])))
+    proof(db, row.project_id, evidence_ids, verified=True, required=True)
     if row.kind in AUXILIARY_KINDS:
         rule = get_rule(db, ctx, row.payload["rule_version_id"])
         if rule.status != "verified" or row.result["status"] != "calculated":
@@ -370,23 +394,25 @@ def verify_record(row_id: int, body: ReviewIn, db=Depends(get_db), ctx=Depends(c
     def operation():
         before = serialize(row)
         row.status = "verified"
+        if row.kind == "sponsorship":
+            row.payload = {**row.payload, "evidence_ids": evidence_ids}
         row.result = calculate_record(row.kind, row.payload, verified=True, actual_profit=actual.actual_profit if actual else None)
         db.flush()
         history(db, ctx, "operating_record", row.id, "verify", before,
                 {**serialize(row), "note": body.note, "evidence_ids": body.evidence_ids})
         return serialize(row)
-    return json_ok(mutate(db, ctx, f"v5/records/{row_id}/verify", body, operation))
+    return json_ok(operating_record_out(db, mutate(db, ctx, f"v5/records/{row_id}/verify", body, operation)))
 
 
 @router.get("/cities")
 def list_cities(db=Depends(get_db), ctx=Depends(context)):
-    require_role(ctx, {"B", "G", "Brand", "Investor"})
+    require_role(ctx, {"Organizer", "Government", "Brand", "Investor"})
     return json_ok([serialize(row) for row in db.query(CityProfile).filter_by(tenant_id=ctx.tenant.id)])
 
 
 @router.post("/cities")
 def save_city(body: CityIn, db=Depends(get_db), ctx=Depends(context)):
-    require_role(ctx, {"G", "B"})
+    require_role(ctx, {"Government", "Organizer"})
     def operation():
         row = db.query(CityProfile).filter_by(tenant_id=ctx.tenant.id, name=body.name).first()
         before = serialize(row) if row else {}
@@ -404,7 +430,7 @@ def save_city(body: CityIn, db=Depends(get_db), ctx=Depends(context)):
 
 @router.get("/decision/workspace")
 def workspace(db=Depends(get_db), ctx=Depends(context)):
-    require_role(ctx, {"B", "Brand", "G", "Investor", "Artist", "C"})
+    require_role(ctx, {"Organizer", "Brand", "Government", "Investor", "Artist", "Audience"})
     projects = []
     for project in db.query(Project).filter_by(tenant_id=ctx.tenant.id).order_by(Project.id.desc()):
         try:
@@ -412,25 +438,39 @@ def workspace(db=Depends(get_db), ctx=Depends(context)):
         except HTTPException:
             continue
         row = {"id": project.id, "name": project.name, "city": project.city, "schedule": project.schedule,
+               "type": project.type, "status": project.status,
                "venue": project.venue, "artist_id": project.artist_id, "artist_name": project.artist_name}
         gate = db.query(Gate).filter_by(project_id=project.id, name="v5六阶段").first()
         row["stage"] = gate.status if gate else "initiation"
-        row["risks"] = [serialize(r) for r in db.query(Risk).filter_by(project_id=project.id)]
-        row["evidences"] = [dict(id=e.id, name=e.name, status=e.status) for e in db.query(Evidence).filter_by(project_id=project.id)]
+        row.update(reports=[], actuals=None, evidences=[])
+        risks = db.query(Risk).filter_by(project_id=project.id).all()
+        row["risks"] = [dict(id=r.id, title=r.title, level=r.level, status=r.status) for r in risks]
         try:
             project_access(db, ctx, project.id, duty="finance")
-            reports = db.query(DecisionReport).filter_by(project_id=project.id).order_by(DecisionReport.id.desc()).all()
-            row["reports"] = [serialize(r) for r in reports]
+        except HTTPException:
+            pass
+        else:
+            row["risks"] = [serialize(r) for r in risks]
+            row["evidences"] = [dict(id=e.id, name=e.name, status=e.status)
+                                for e in db.query(Evidence).filter_by(project_id=project.id)]
+            version = db.query(ProjectVersion).filter_by(id=project.current_version_id, project_id=project.id).first()
+            row["version_no"] = version.version_no if version else None
+            reports = db.query(DecisionReport).filter_by(
+                tenant_id=ctx.tenant.id, project_id=project.id).order_by(DecisionReport.id.desc())
+            for report in reports:
+                try:
+                    snapshot_access(db, ctx, report.inputs.get('connected_data'))
+                except HTTPException:
+                    continue
+                row["reports"].append(serialize(report))
             actual = db.query(ProjectActual).filter_by(project_id=project.id).first()
             row["actuals"] = serialize(actual) if actual else None
-        except HTTPException:
-            row["reports"], row["actuals"] = [], None
         projects.append(row)
     records = []
     for record in db.query(OperatingRecord).filter_by(tenant_id=ctx.tenant.id, owner_id=ctx.user.id).order_by(OperatingRecord.id.desc()):
         try:
             record_access(db, ctx, record.id)
-            records.append(serialize(record))
+            records.append(operating_record_out(db, serialize(record)))
         except HTTPException:
             continue
     stream = []
@@ -499,8 +539,8 @@ def workspace(db=Depends(get_db), ctx=Depends(context)):
                     "catalog": builtin_catalog() if ctx.user.group_code in RULE_READ_ROLES else None,
                     "default_config": DEFAULT_CONFIG, "stream": stream, "calendar": dates,
                     "cities": [serialize(c) for c in db.query(CityProfile).filter_by(tenant_id=ctx.tenant.id)]
-                    if ctx.user.group_code in {"G", "B"} else [],
+                    if ctx.user.group_code in {"Government", "Organizer"} else [],
                     "shows": [{"id": s.id, "title": s.title, "city": s.city, "date": s.date}
-                              for s in db.query(Show)] if ctx.user.group_code == "C" else [],
+                              for s in db.query(Show)] if ctx.user.group_code == "Audience" else [],
                     "source_status": {"weather": "待配置真实天气来源", "reputation": "待配置舆情来源",
                                       "permit": "以人工核验批文为准", "ticketing": "以票务快照与实际登记为准"}})

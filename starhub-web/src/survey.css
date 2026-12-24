@@ -1,13 +1,13 @@
 .survey-workbench, .survey-public {
-  --survey-bg: var(--bg, #111111);
-  --survey-surface: var(--surface, #1a1a1a);
+  --survey-bg: var(--bg, #eaf1fc);
+  --survey-surface: var(--surface, #fff);
   --survey-text: var(--text, #f3efe5);
   --survey-muted: var(--text-muted, #b9b4a8);
   --survey-rule: var(--border, #3b3830);
   --survey-gold: var(--gold, #d6b675);
   --survey-error: #ffb8ac;
   color: var(--survey-text);
-  color-scheme: dark;
+  color-scheme: light;
   min-width: 0;
   font-family: inherit;
   font-size: 14px;

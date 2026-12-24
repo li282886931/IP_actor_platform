@@ -1,7 +1,7 @@
 """Small, explicit projections for organizational and personal workspace data."""
 from fastapi import HTTPException
 from app.models import CollaborationItem, Evidence, Fact, Gate, Notification, Project, Risk, Task, User
-from app.services.collaboration import item_access
+from app.services.collaboration import item_access, project_access
 from app.services.serializers import serialize_task
 
 
@@ -19,11 +19,13 @@ def personal_summary(db, context):
     tasks = []
     for task, name in task_rows:
         item = linked.get(task.id)
-        if item:
-            try:
+        try:
+            if item:
                 item_access(db, context, item.id)
-            except HTTPException:
-                continue
+            else:
+                project_access(db, context, task.project_id)
+        except HTTPException:
+            continue
         record = serialize_task(task, project_name=name, assignee_name=context.user.name)
         if item:
             reviewer = db.get(User, item.owner_id)
@@ -41,8 +43,7 @@ def personal_summary(db, context):
     }
 
 
-def project_reviews(db, tenant_id):
-    projects = db.query(Project).filter(Project.tenant_id == tenant_id).order_by(Project.id.desc()).all()
+def project_reviews(db, projects):
     ids = [p.id for p in projects]
     grouped = {p.id: {"risks": [], "gates": [], "facts": [], "evidence": {"total": 0, "pending": 0}} for p in projects}
     if ids:

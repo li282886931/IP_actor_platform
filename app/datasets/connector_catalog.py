@@ -153,9 +153,11 @@ for _key, _name in [
             _name,
             "skill",
             "skill",
-            "runner_required",
+            "available",
             auth_type="none",
             adapter_key=_key,
+            capabilities=["read", "evidence_review"],
+            description="基于已授权项目资料的本地归纳工具；结果待核验，缺少输入时提示补齐。",
         )
     )
 

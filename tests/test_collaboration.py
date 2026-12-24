@@ -99,6 +99,47 @@ def test_collaboration_auth_and_grant_revocation(collaboration):
     assert get("brand_user").json()["data"]["projects"] == []
 
 
+def test_only_space_admin_receives_member_login_accounts(collaboration):
+    _, sessions, ids, _, _, _, get, grant = collaboration
+    from app.models import Tenant, TenantMember
+    with sessions() as db:
+        other = Tenant(name="外部空间", status="active")
+        outsider = User(name="外部成员", account="outside", group_code="Brand", status="active")
+        unnamed = User(name="小程序用户", group_code="Brand", status="active")
+        db.add_all([other, outsider, unnamed])
+        db.flush()
+        unnamed_id = unnamed.id
+        db.add_all([
+            TenantMember(tenant_id=other.id, user_id=outsider.id),
+            TenantMember(tenant_id=ids["root"][1]["current_tenant"]["id"], user_id=unnamed_id),
+        ])
+        db.commit()
+    assert grant("brand_user").status_code == 200
+    admin = get("root").json()["data"]["members"]
+    accounts = {member["id"]: member["account"] for member in admin}
+    assert accounts[ids["brand_user"][1]["user"]["id"]] == "brand_user"
+    assert accounts[unnamed_id] is None
+    assert "outside" not in accounts.values()
+    audience = get("brand_user").json()["data"]["members"]
+    assert audience and all("account" not in member for member in audience)
+
+
+def test_new_artist_account_is_available_for_binding_in_admin_space(collaboration):
+    client, _, ids, _, _, post, get, _ = collaboration
+    response = client.post("/users", headers=ids["root"][0], json={
+        "account": "new_artist", "name": "新增艺人账号",
+        "password": "testNewArtist123", "group_code": "Artist",
+    })
+    assert response.status_code == 200, response.text
+    created = response.json()["data"]
+    overview = get("root").json()["data"]
+    assert any(m["id"] == created["id"] and m["account"] == "new_artist" for m in overview["members"])
+    artist = overview["artists"][0]["id"]
+    assert post("root", "/artist-binding", {
+        "user_id": created["id"], "artist_id": artist, "request_key": "bind-new-account",
+    }).status_code == 200
+
+
 def test_private_drafts_cas_and_idempotency(collaboration):
     _, _, ids, project, _, post, get, grant = collaboration
     grant("brand_user")
@@ -146,6 +187,37 @@ def test_shared_role_flow_and_history(collaboration, account, kind, payload):
                         {"action": "approve", "revision": 3, "request_key": "approve"})
         assert accepted.status_code == 200
     assert len(get(account, f'/items/{item["id"]}/history').json()["data"]) >= 3
+
+
+def test_unbound_artist_can_submit_own_profile_without_claiming_namesake(collaboration):
+    client, sessions, ids, _, _, post, _, _ = collaboration
+    headers = ids["root"][0]
+    uid = ids["artist_user"][1]["user"]["id"]
+    assert client.post("/users", headers=headers, json={"account": "unlisted", "name": "新人",
+                       "password": "secret123", "group_code": "Artist"}).json()["data"]["artist_id"] is None
+    assert client.patch(f"/users/{uid}", headers=headers, json={"artist_id": None}).json()["data"]["artist_id"] is None
+    assert client.patch(f"/users/{uid}", headers=headers, json={"name": "独立艺人"}).json()["data"]["artist_id"] is None
+    with sessions() as db:
+        namesake = db.query(Artist).first()
+        name, original_id, count = namesake.name, namesake.id, db.query(Artist).count()
+    def submit(key):
+        item = post("artist_user", "/items", {"kind": "profile_change", "recipient_id": ids["root"][1]["user"]["id"],
+                    "title": "首次建档", "payload": {"name": name, "profile": {"introduction": "我的介绍"}},
+                    "request_key": key}).json()["data"]
+        path = f'/items/{item["id"]}/actions'
+        assert post("artist_user", path, {"action": "share", "revision": 1, "request_key": key+"-share"}).status_code == 200
+        return path
+    first, second = submit("first"), submit("second")
+    with sessions() as db:
+        assert db.get(User, uid).artist_id is None
+    assert post("root", first, {"action": "approve", "revision": 2, "request_key": "approve-first"}).status_code == 200
+    assert post("root", second, {"action": "approve", "revision": 2, "request_key": "approve-second"}).status_code == 409
+    with sessions() as db:
+        artist = db.get(Artist, db.get(User, uid).artist_id)
+        assert artist.id != original_id and artist.name == name
+        assert artist.profile == {"introduction": "我的介绍"} and artist.fan_count is None
+        assert db.query(Artist).count() == count + 1
+    assert client.get('/artists').status_code == 200
 
 
 def test_artist_profile_review_keeps_original_and_preferences_private(collaboration):
@@ -218,6 +290,32 @@ def test_rights_require_two_confirmations_and_reconfirm_after_edit(collaboration
         proof = Evidence(project_id=project, name="实际展位照片", evidence_type="image", file_url="proof.jpg")
         db.add(proof); db.commit(); proof_id = proof.id
     assert act("brand_user", "approve", 9, payload={"evidence_ids": [proof_id]}).json()["data"]["status"] == "accepted"
+
+
+def test_brand_candidates_expose_only_shared_participant_rights(collaboration):
+    client, _, ids, project, _, post, _, grant = collaboration
+    assert grant("brand_user").status_code == 200
+    body = {"kind": "rights", "title": "现场品牌权益", "project_id": project,
+            "recipient_id": ids["brand_user"][1]["user"]["id"], "request_key": "structured-rights",
+            "payload": {"deliverables": "现场露出", "acceptance": "核对实际照片", "due_date": "2027-01-05",
+                        "rights_type": "现场", "amount": 0,
+                        "checklist": [{"name": "主屏露出", "placement": "舞台主屏",
+                                       "quantity": 1, "frequency": 3, "delivery_date": "2027-01-02"}]}}
+    def rights():
+        response = client.get("/workspaces/brand", headers=ids["brand_user"][0])
+        return next(row["rights"] for row in response.json()["data"]["projects"] if row["id"] == project)
+    invalid = {**body, "payload": {**body["payload"], "checklist": [{**body["payload"]["checklist"][0], "quantity": 0}]}}
+    assert post("b_user", "/items", invalid).status_code == 422
+    draft = post("b_user", "/items", body)
+    assert draft.status_code == 200, draft.text
+    assert rights() == []
+    row = draft.json()["data"]
+    sent = post("b_user", f'/items/{row["id"]}/actions',
+                {"action": "share", "revision": row["revision"], "request_key": "structured-share"})
+    assert sent.status_code == 200, sent.text
+    assert rights() == [{"id": row["id"], "title": "现场品牌权益", "status": "shared",
+                         "rights_type": "现场", "amount": 0, "due_date": "2027-01-05",
+                         "checklist": body["payload"]["checklist"]}]
 
 
 def test_rights_next_handler_tracks_both_confirmations(collaboration):
@@ -327,8 +425,14 @@ def test_audience_cancel_restore_history_and_confirmed_show_notifications(collab
         db.commit()
         show_id, order_id = show.id, order.id
     binding = {"project_id": project, "show_id": show_id, "confirmed": True, "changes": {}, "request_key": "binding"}
+    overview = get("root").json()["data"]
+    candidate = next(s for s in overview["shows"] if s["id"] == show_id)
+    project_row = next(p for p in overview["projects"] if p["id"] == project)
+    assert (candidate["artist_id"], candidate["city"]) == (project_row["artist_id"], project_row["city"])
+    assert candidate["bound_project_id"] is None
     assert post("b_user", "/show-binding", binding).status_code == 403
     assert post("root", "/show-binding", binding).status_code == 200
+    assert next(s for s in get("root").json()["data"]["shows"] if s["id"] == show_id)["bound_project_id"] == project
     assert post("b_user", "/reservations", {"order_id": order_id, "action": "cancel", "request_key": "bad"}).status_code == 403
     assert post("c_user", "/reservations", {"order_id": order_id, "action": "cancel", "request_key": "cancel"}).status_code == 200
     legacy = client.get("/workspaces/audience", headers=ids["c_user"][0]).json()["data"]
@@ -387,6 +491,19 @@ def test_foreign_space_and_membership_role_do_not_expand_authorization(collabora
     assert client.get("/collaboration", headers={"Authorization": "Bearer forged"}).status_code == 401
 
 
+def test_admin_grant_options_match_save_rules(collaboration):
+    _, _, ids, project, _, post, get, _ = collaboration
+    options = get("root").json()["data"]["grant_duties"]
+    assert "grant_duties" not in get("brand_user").json()["data"]
+    assert options["Organizer"] == ["collaborate","finance","manage"]
+    assert options["Investor"] == ["collaborate","finance"]
+    assert options["Government"] == options["Artist"] == options["Brand"] == ["collaborate"]
+    for duties, status in [([],422), (["manage"],422), (options["Investor"],200)]:
+        response = post("root", "/grants", {"project_id": project, "user_id": ids["investor_user"][1]["user"]["id"],
+                        "duties": duties, "request_key": "matrix-" + "-".join(duties)})
+        assert response.status_code == status
+
+
 def test_grant_edits_require_revision_and_financial_role(collaboration):
     _, _, ids, project, _, post, _, grant = collaboration
     grant("brand_user")
@@ -394,6 +511,23 @@ def test_grant_edits_require_revision_and_financial_role(collaboration):
                 "duties": ["finance"], "request_key": "financial"}).status_code == 422
     assert post("root", "/grants", {"project_id": project, "user_id": ids["brand_user"][1]["user"]["id"],
                 "duties": ["collaborate"], "request_key": "overwrite"}).status_code == 409
+
+
+def test_brand_collaborate_grant_enables_own_sponsorship_without_project_finance(collaboration):
+    client, _, identities, pid, _, post, _, grant = collaboration
+    headers = identities["brand_user"][0]
+    path = "/decision/workspace"
+    assert pid not in [p["id"] for p in client.get(path, headers=headers).json()["data"]["projects"]]
+    saved = grant("brand_user")
+    assert saved.status_code == 200 and saved.json()["data"]["duties"] == ["collaborate"]
+    project = next(p for p in client.get(path, headers=headers).json()["data"]["projects"] if p["id"] == pid)
+    assert project["actuals"] is None and project["reports"] == []
+    body = {"project_id":pid, "kind":"sponsorship", "title":"赞助意向", "payload":{},
+            "record_key":"brand-test", "request_key":"brand-create"}
+    assert client.post("/decision/records", headers=headers, json=body).status_code == 200
+    row = saved.json()["data"]
+    assert post("root", f'/grants/{row["id"]}/revoke', {"revision":row["revision"],"request_key":"brand-revoke"}).status_code == 200
+    assert pid not in [p["id"] for p in client.get(path, headers=headers).json()["data"]["projects"]]
 
 
 def test_incident_assignment_requires_real_failed_source(collaboration):

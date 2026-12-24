@@ -1,0 +1,67 @@
+<template>
+ <view class="au-mobile" :data-pen-code="code" :data-pen-node="scene.id" :style="{minHeight:panel?'100vh':scene.h+'px'}">
+ <view v-if="error" class="pen-glass"><text>{{ error }}</text><button @tap="load">重试</button></view>
+ <text v-else-if="!data" class="pen-muted">正在加载观众资料…</text>
+ <template v-else-if="!panel">
+ <button class="au-account" @tap="panel='menu'">观众工作区 · 我的</button>
+ <template v-for="n in scene.nodes" :key="n.id">
+ <view v-if="n.k==='steps'" class="ap-mobile-steps" :style="n.style"><view class="ap-mobile-grid"><button v-for="(pair,i) in flowLabels" :key="pair[0]" :class="i+1===current?'active':''" @tap="step(i)"><text>{{i+1}} {{pair[0]}}</text><text>{{pair[1]}}</text></button></view><text>当前：{{flowLabels[current-1][0]}} · {{flowLabels[current-1][1]}}</text></view>
+ <button v-else-if="n.act" class="au-hit" :data-node="n.id" :style="n.style" @tap="act(n.act)">{{n.text}}</button>
+ <view v-else :class="'ap-mobile-'+n.k" :data-node="n.id" :style="n.style">{{n.text}}</view>
+ </template><button class="pen-assistant-edge" @tap="panel='assistant'">数据助手</button>
+ </template>
+ <view v-else class="au-sheet"><button class="pen-secondary" @tap="close">返回页面</button><text class="pen-title">{{panel==='assistant'?'锐音场 · 数据助手':scene.title}}</text>
+ <template v-if="panel==='assistant'"><text>怎么找到官方购票和退改？</text><text>预约不是购票，仅在取得官方授权后显示本人订单和售后回执。</text><button class="pen-primary" @tap="go('C08')">查看官方票夹</button><button class="pen-secondary" @tap="ask">进入数据问答</button></template>
+ <template v-if="panel==='demand'"><text class="pen-label">地区呼声榜</text><input class="pen-input" placeholder="想看城市" :value="f.city||''" @input="change('city',$event.detail.value)"/><input class="pen-input" placeholder="月份 YYYY-MM" :value="f.month||month" @input="change('month',$event.detail.value)"/><button class="pen-secondary" @tap="loadDemand">查询榜单</button>
+ <template v-if="demand"><picker :range="demand.artists.map(x=>x.name)" @change="change('wantedArtist',demand.artists[Number($event.detail.value)].id)"><view class="pen-input">{{demand.artists.find(x=>x.id===f.wantedArtist)?.name||'选择想看艺人'}}</view></picker><button class="pen-primary" :disabled="busy" @tap="want(f.wantedArtist,'want')">登记想看</button><text v-if="!demand.ranking.length">暂无记录</text><button v-for="r in demand.ranking" :key="r.artist_id" class="pen-secondary" :disabled="busy" @tap="want(r.artist_id,r.wanted?'cancel':'want')">{{r.artist_name}} · {{r.want_count}} 人 · {{r.wanted?'取消想看':'我也想看'}}</button></template></template>
+ <template v-if="panel==='edit'"><view v-for="field in model.fields" :key="field[0]" class="pen-field"><text>{{field[1]}}</text>
+ <picker v-if="field[2]==='select'" :range="field[3].map(x=>x[1])" @change="change(field[0],field[3][Number($event.detail.value)][0])"><view class="pen-input">{{optionName(field)}}</view></picker>
+ <input v-else class="pen-input" :type="field[2]==='number'?'number':'text'" :placeholder="field[2]==='date'?'YYYY-MM-DD':field[2]==='month'?'YYYY-MM':field[1]" :value="f[field[0]] || (field[0]==='year'?year:'')" @input="change(field[0],$event.detail.value)"/></view>
+ <button v-for="b in model.buttons" :key="b.act" class="pen-primary" :disabled="busy" @tap="act(b.act)">{{b.label}}</button>
+ <text v-if="!model.rows.length" class="pen-muted">暂无记录</text><view v-for="(r,i) in model.rows" :key="i" class="pen-glass"><text>{{r.v}}</text><button v-if="r.action" class="pen-secondary" :disabled="busy" @tap="act(r.action)">{{r.label||'查看详情'}}</button><text v-else>{{r.label}}</text></view></template>
+ <button v-for="k in destinations" :key="k" class="pen-secondary" @tap="go(k)">{{titles[k]}}</button>
+ <button v-if="panel==='menu' || base==='C07'" class="pen-secondary" @tap="panel='demand';loadDemand()">地区呼声榜</button><button v-if="panel==='menu'" class="pen-secondary" @tap="leave">退出登录</button></view>
+ <text v-if="message" class="ap-mobile-toast">{{message}}</text></view>
+</template>
+<script setup lang="uts">
+import {roleFlow} from '../services/roleFlow.js'
+const {labels:flowLabels,targets:roleTargets,stage:roleStage}=roleFlow('Audience','mobile')
+import {ref,computed,onMounted} from 'vue'
+import {onShow} from '@dcloudio/uni-app'
+import {session,request,logout,navigate} from '../services/request.js'
+import {loadAudience,audienceScene,emptyData,detailModel,command,titles,steps,links} from '../services/audience.js'
+
+const props=defineProps({code:{type:String,required:true},initialPanel:{type:String,default:''}}),code=props.code,base=code.replace(/D$/,''),s=session(),key='ruiyin:audience:'+s.user?.id+':'+s.tenant?.id,year=String(new Date().getFullYear())
+const panel=ref(code==='C12D'?'assistant':props.initialPanel),data=ref<any>(null),f=ref<any>(uni.getStorageSync(key)||{}),error=ref(''),message=ref(''),busy=ref(false),current=ref(roleStage(base,uni.getStorageSync(key+':step:'+base)))
+const scene=computed(()=>audienceScene('mobile',code,data.value||emptyData(),f.value)),model=computed(()=>detailModel(base,data.value||emptyData(),f.value)),destinations=computed(()=>['links','menu'].includes(panel.value)?Object.keys(links):links[base])
+const demand=ref<any>(null),month=new Date().toLocaleDateString('sv-SE').slice(0,7)
+let demandVersion=0
+async function loadDemand(){const v=++demandVersion;demand.value=null;try{const rows=await request('/collaboration/audience-demand?city='+encodeURIComponent(f.value.city||'')+'&month='+encodeURIComponent(f.value.month||month));if(v===demandVersion)demand.value=rows}catch(e){message.value=e.message||'加载失败，请重试'}}
+async function want(id,action){if(busy.value)return;if(!id||!f.value.city?.trim()){message.value='请先选择艺人并填写城市。';return}busy.value=true;try{await request('/collaboration/audience-demand','POST',{artist_id:id,city:f.value.city.trim(),month:f.value.month||month,action,request_key:'aud-demand-'+Date.now()+'-'+Math.random().toString(36).slice(2)});await loadDemand();message.value='已保存'}catch(e){message.value=e.message||'操作失败，请重试'}finally{busy.value=false}}
+let mounted=false,seq=0
+function optionName(field){return (field[3].find(x=>x[0]===f.value[field[0]])||field[3][0])?.[1]||'暂无记录'}
+function go(k){navigate(k)}
+function ask(){uni.navigateTo({url:'/pages/chat/index?return_code='+base})}
+function close(){if(code==='C12D'&&panel.value==='assistant'){uni.redirectTo({url:'/pages/c12/index'});return}panel.value=''}
+function step(i){uni.setStorageSync(key+':step:'+roleTargets[i],i+1);if(roleTargets[i]===base)current.value=i+1;else go(roleTargets[i])}
+function leave(){logout();uni.reLaunch({url:'/pages/x00/index'})}
+function save(v){f.value=v;uni.setStorageSync(key,v)}
+function change(k,v){if(k==='city'||k==='month'){demand.value=null;demandVersion++}save({...f.value,[k]:v,req:null});message.value=''}
+async function load(){const id=++seq;error.value='';try{const result=await loadAudience(path=>request(path));if(id===seq)data.value=result}catch(e){if(id===seq){data.value=null;error.value=e.message||'加载失败，请重试'}}}
+async function act(a){
+ if(busy.value)return
+ if(titles[a]){go(a);return}if(a.startsWith('show:')){change('show',a.slice(5));go('C02');return}
+ if(a==='links'||a==='edit'){panel.value=a;return}if(a==='guide'){change('fold',!f.value.fold);return}
+ if(a.startsWith('interest:')){change('interest',a.slice(9)===f.value.interest?'':a.slice(9));return}
+ if(a==='save'){save(f.value);message.value='草稿已保存在当前设备。';return}
+ busy.value=true;message.value='';try{const id=f.value.req?.act===a?f.value.req.key:'aud-'+Date.now()+'-'+Math.random().toString(36).slice(2),[path,body]=command(a,data.value,f.value,id)
+ save({...f.value,req:{act:a,key:id}});const res=await request(path,'POST',body)
+ save({...f.value,req:null,...(a==='reserve'?{receipt:res.order_id,name:'',phone:''}:a==='checkin'?{content:'',public:''}:{})})
+ if(a==='reserve')go('C04');else{message.value='已保存';await load()}
+ }catch(e){message.value=e.message||'操作失败，请重试'}finally{busy.value=false}}
+onMounted(()=>{mounted=true;load()})
+onShow(()=>{if(!mounted)return;f.value=uni.getStorageSync(key)||{};load()})
+</script>
+<style>
+.au-mobile{position:relative;width:100%;overflow:hidden;background:linear-gradient(145deg,#eaf1fc,#f0edf7 60%,#e9f3f3);color:#1d1d1f;font-family:system-ui,sans-serif}.au-mobile button.au-hit,.au-mobile button.au-account{margin:0;padding:0;border:0;border-radius:12px;background:transparent;white-space:pre-line;text-align:left;line-height:1.4;min-height:0}.au-hit:after,.au-account:after{border:0}.au-account{position:absolute;left:22px;top:47px;font-weight:600}.au-sheet{display:flex;flex-direction:column;gap:12px;padding:22px 18px}.au-mobile .ap-mobile-toast{position:fixed;bottom:20px;left:16px;background:white;padding:10px;border-radius:10px}
+</style>

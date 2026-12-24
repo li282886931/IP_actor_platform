@@ -136,7 +136,7 @@ def create_records_from_parse_result(db: Session, job: DocumentParseJob, result:
             name=item.get('name') or '资料人工核验',
             status=item.get('status') or 'pending',
             required_evidence=item.get('required_evidence') or job.file_name,
-            owner_group=item.get('owner_group') or 'B',
+            owner_group=item.get('owner_group') or 'Organizer',
         )
         db.add(gate)
         db.flush()
@@ -372,6 +372,13 @@ def list_evidences(project_id: Optional[int] = None, fact_id: Optional[int] = No
     visible = []
     from app.services.collaboration import project_access
     for evidence in evidences:
+        if (evidence.meta or {}).get('skill_job_id'):
+            if not context:
+                continue
+            try:
+                _skill_evidence_access(db, context, evidence)
+            except HTTPException:
+                continue
         if (evidence.meta or {}).get('connected_data'):
             if not context:
                 continue
@@ -382,6 +389,35 @@ def list_evidences(project_id: Optional[int] = None, fact_id: Optional[int] = No
                 continue
         visible.append(serialize_evidence(evidence))
     return json_ok(visible)
+
+
+def _skill_evidence_access(db, ctx, evidence):
+    from app.models import ExternalDataJob
+    from app.routes.intelligence import _skill_job_access
+    job = db.query(ExternalDataJob).filter_by(id=evidence.meta['skill_job_id'], tenant_id=ctx.tenant.id).first()
+    if not job:
+        raise HTTPException(403, 'Skill 结果不存在或无权访问')
+    source = db.query(DataSource).filter_by(id=(job.parameters or {}).get('data_source_id')).first()
+    _skill_job_access(db, ctx, job, source)
+
+
+def _skill_asset_visible(db, ctx, asset):
+    from app.integrations.builtin_skills import SKILL_KEYS
+    source = db.query(DataSource).filter_by(id=asset.data_source_id).first()
+    if not source or source.connector_key not in SKILL_KEYS:
+        return True
+    if not ctx:
+        return False
+    from types import SimpleNamespace
+    from app.routes.intelligence import _skill_job_access
+    records = db.query(DataRecord).filter_by(asset_id=asset.id).all()
+    result = {'asset': {'records': [{'value_json': r.value_json} for r in records]}}
+    try:
+        _skill_job_access(db, ctx, SimpleNamespace(tenant_id=asset.tenant_id, project_id=asset.project_id,
+                           requested_by=asset.created_by, result=result), source)
+    except HTTPException:
+        return False
+    return True
 
 @router.post('/evidences/{evidence_id}/parse-jobs')
 def create_document_parse_job(evidence_id: int, payload: DocumentParseJobIn, db: Session = Depends(get_db),
@@ -395,6 +431,10 @@ def create_document_parse_job(evidence_id: int, payload: DocumentParseJobIn, db:
     if not evidence:
         raise HTTPException(status_code=404, detail='Evidence not found')
     file_kind = infer_file_kind(evidence.name or evidence.file_url)
+    if (evidence.meta or {}).get('skill_job_id'):
+        if not context:
+            raise HTTPException(401, '请重新登录')
+        _skill_evidence_access(db, context, evidence)
     if (evidence.meta or {}).get('connected_data'):
         if not context:
             raise HTTPException(401, '请重新登录')
@@ -528,6 +568,8 @@ def get_evidence_download_url(
     if not evidence:
         raise HTTPException(status_code=404, detail='Evidence not found')
     meta = evidence.meta or {}
+    if meta.get('skill_job_id'):
+        _skill_evidence_access(db, context, evidence)
     if meta.get('connected_data'):
         from app.services.collaboration import project_access
         project_access(db, context, evidence.project_id, duty='finance')
@@ -811,8 +853,10 @@ def list_data_assets(
     asset_type: Optional[str] = None,
     status: Optional[str] = None,
     db: Session = Depends(get_db),
+    authorization: str = Header(default=''), x_tenant_id: str = Header(default=''),
 ):
-    tenant_id = get_default_tenant_id(db)
+    ctx = resolve_request_context(db, authorization=authorization, tenant_header=x_tenant_id or None) if authorization else None
+    tenant_id = ctx.tenant.id if ctx else get_default_tenant_id(db)
     query = db.query(DataAsset).filter(DataAsset.tenant_id == tenant_id)
     if project_id:
         query = query.filter(DataAsset.project_id == project_id)
@@ -821,7 +865,7 @@ def list_data_assets(
     if status:
         query = query.filter(DataAsset.status == status)
     assets = query.order_by(DataAsset.id.desc()).all()
-    return json_ok([serialize_data_asset(asset) for asset in assets])
+    return json_ok([serialize_data_asset(asset) for asset in assets if _skill_asset_visible(db, ctx, asset)])
 
 @router.get('/data-records')
 def list_data_records(
@@ -829,8 +873,10 @@ def list_data_records(
     entity_id: Optional[str] = None,
     metric_key: Optional[str] = None,
     db: Session = Depends(get_db),
+    authorization: str = Header(default=''), x_tenant_id: str = Header(default=''),
 ):
-    tenant_id = get_default_tenant_id(db)
+    ctx = resolve_request_context(db, authorization=authorization, tenant_header=x_tenant_id or None) if authorization else None
+    tenant_id = ctx.tenant.id if ctx else get_default_tenant_id(db)
     query = db.query(DataRecord).filter(DataRecord.tenant_id == tenant_id)
     if entity_type:
         query = query.filter(DataRecord.entity_type == entity_type)
@@ -839,7 +885,12 @@ def list_data_records(
     if metric_key:
         query = query.filter(DataRecord.metric_key == metric_key)
     records = query.order_by(DataRecord.id.desc()).all()
-    return json_ok([serialize_data_record(record) for record in records])
+    visible = []
+    for record in records:
+        asset = db.query(DataAsset).filter_by(id=record.asset_id).first()
+        if asset and _skill_asset_visible(db, ctx, asset):
+            visible.append(serialize_data_record(record))
+    return json_ok(visible)
 
 @router.post('/data-quality-issues/{issue_id}/resolve')
 def resolve_data_quality_issue(issue_id: int, db: Session = Depends(get_db)):

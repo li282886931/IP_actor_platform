@@ -1,0 +1,10 @@
+<template>
+  <ArtistEntry code="A12b" :opening-id="openingId" />
+</template>
+<script setup lang="uts">
+import ArtistEntry from "../../components/ArtistEntry.uvue"
+import {ref} from 'vue'
+import {onLoad} from '@dcloudio/uni-app'
+const openingId=ref(0)
+onLoad(options=>{openingId.value=Number(options?.opening)||0})
+</script>

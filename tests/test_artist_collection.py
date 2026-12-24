@@ -78,3 +78,53 @@ def test_existing_artist_requires_explicit_mapping(monkeypatch):
         sync_snapshot(db, snapshot([{**entry, "artist_id": artist.id}]), date(2026, 12, 1))
         assert artist.profile["note"] == "原资料"
         assert artist.heat_score == 77
+
+
+def test_mixed_public_sources_preserve_per_artist_provenance(monkeypatch, tmp_path):
+    _, sessions = make_test_client(monkeypatch)
+    old = {"kind": "band", "name": "旧榜乐队", "rank": 1, "key": "old"}
+    new = {"kind": "band", "name": "新榜乐队", "rank": 2, "key": "new", "evidence": {
+        "url": "https://music.example.net/awards", "methodology": "入选平台年度奖项；无原始排名",
+        "period": "2026", "signal": "年度乐队",
+    }}
+    file = tmp_path / "ranking.json"
+    file.write_text(json.dumps(snapshot([old, new])), encoding="utf-8")
+    loaded, day = load_snapshot(file)
+    with sessions() as db:
+        sync_snapshot(db, loaded, day)
+        sync_snapshot(db, loaded, day)
+        assert db.query(ArtistRankingEntry).count() == 2
+        legacy = db.query(Artist).filter_by(name=old["name"]).one().profile["public_ranking"]
+        added = db.query(Artist).filter_by(name=new["name"]).one().profile["public_ranking"]
+        assert legacy["source_url"] == "https://example.org/rankings"
+        assert added["source_url"] == new["evidence"]["url"]
+        assert added["signal"] == "年度乐队" and added["period"] == "2026"
+        assert added["verification_status"] == "needs_review"
+
+    invalid = {**new, "evidence": {**new["evidence"], "url": "http://music.example.net/awards"}}
+    file.write_text(json.dumps(snapshot([old, invalid])), encoding="utf-8")
+    with pytest.raises(ValueError, match="HTTPS source"):
+        load_snapshot(file)
+
+
+def test_original_collection_targets_apply_without_requiring_filler(monkeypatch, tmp_path):
+    _, sessions = make_test_client(monkeypatch)
+    row = {"kind": "band", "name": "有公开来源的乐队", "rank": 1, "key": "band-1"}
+    data = snapshot([row])
+    file = tmp_path / "ranking.json"
+    file.write_text(json.dumps(data), encoding="utf-8")
+    loaded, day = load_snapshot(file)
+    with sessions() as db:
+        sync_snapshot(db, loaded, day)
+        assert db.query(ArtistRankingEntry).count() == 1
+        assert db.query(Artist).filter_by(name=row["name"]).one().profile["public_ranking"]["target_size"] == 500
+
+    data["entries"][0]["rank"] = 501
+    file.write_text(json.dumps(data), encoding="utf-8")
+    with pytest.raises(ValueError, match="Invalid or duplicate ranking"):
+        load_snapshot(file)
+
+    data["entries"][0].update(kind="group", rank=201)
+    file.write_text(json.dumps(data), encoding="utf-8")
+    with pytest.raises(ValueError, match="Invalid or duplicate ranking"):
+        load_snapshot(file)

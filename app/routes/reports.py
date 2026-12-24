@@ -1,4 +1,5 @@
 from app.core.responses import json_ok
+from app.core.dependencies import project_context, project_write_context
 from app.database import get_db
 from app.documents.feasibility import build_feasibility_calculation
 from app.documents.feasibility import build_feasibility_report_docx
@@ -14,18 +15,15 @@ from app.models import ProjectVersion
 from app.models import ReportShare
 from app.models import Risk
 from app.models import Show
+from app.models import ShowProjectBinding
 from app.models import Task
 from app.schemas import FeasibilityReportIn
 from app.schemas import ReportShareIn
 from app.schemas import ShowOut
-from app.services import get_default_tenant_id
-from app.services import get_or_create_default_context
 from app.services import serialize_evidence
-from app.services import serialize_order
 from app.services import serialize_report_share
 from fastapi import APIRouter
 from fastapi import Depends
-from fastapi import Header
 from fastapi import HTTPException
 from fastapi.responses import FileResponse
 from fastapi.responses import RedirectResponse
@@ -37,7 +35,7 @@ import hashlib
 import json
 import uuid
 from types import SimpleNamespace
-from app.services import live_analysis
+from app.services.collaboration import project_access
 from app.services.project_data import build_project_data, snapshot_access
 
 
@@ -69,11 +67,10 @@ def neutral_profit_from_version(version: Optional[ProjectVersion]):
     return neutral.get('profit') or 0
 
 @router.post('/reports/{project_id}/share')
-def share_report(project_id: int, payload: ReportShareIn, db: Session = Depends(get_db)):
-    tenant, user = get_or_create_default_context(db)
-    project = db.query(Project).filter(Project.id == project_id, Project.tenant_id == tenant.id).first()
-    if not project:
-        raise HTTPException(status_code=404, detail='Project not found')
+def share_report(project_id: int, payload: ReportShareIn, db: Session = Depends(get_db), ctx=Depends(project_write_context)):
+    user = ctx.user
+    project_access(db, ctx, project_id, duty="manage")
+    project = project_access(db, ctx, project_id, duty="finance")
     version_id = payload.version_id or project.current_version_id
     if version_id:
         version = db.query(ProjectVersion).filter(ProjectVersion.id == version_id, ProjectVersion.project_id == project.id).first()
@@ -93,18 +90,11 @@ def share_report(project_id: int, payload: ReportShareIn, db: Session = Depends(
 
 @router.post('/projects/{project_id}/feasibility-report')
 def generate_feasibility_report(project_id: int, payload: FeasibilityReportIn, db: Session = Depends(get_db),
-                                authorization: Optional[str] = Header(default=None),
-                                x_tenant_id: Optional[str] = Header(default=None)):
-    connected_data = None
-    if authorization:
-        ctx, project = live_analysis.context_for_project(db, authorization, x_tenant_id, project_id)
-        connected_data = build_project_data(db, ctx, project)
-        tenant, user = ctx.tenant, ctx.user
-    else:
-        tenant, user = get_or_create_default_context(db)
-    project = db.query(Project).filter(Project.id == project_id, Project.tenant_id == tenant.id).first()
-    if not project:
-        raise HTTPException(status_code=404, detail='Project not found')
+                                ctx=Depends(project_write_context)):
+    tenant, user = ctx.tenant, ctx.user
+    project_access(db, ctx, project_id, duty="manage")
+    project = project_access(db, ctx, project_id, duty="finance")
+    connected_data = build_project_data(db, ctx, project)
 
     version_id = payload.version_id or project.current_version_id
     version = None
@@ -182,18 +172,11 @@ def generate_feasibility_report(project_id: int, payload: FeasibilityReportIn, d
 
 @router.post('/projects/{project_id}/reference-decision-report')
 def generate_reference_decision_report(project_id: int, db: Session = Depends(get_db),
-                                       authorization: Optional[str] = Header(default=None),
-                                       x_tenant_id: Optional[str] = Header(default=None)):
-    connected_data = None
-    if authorization:
-        ctx, project = live_analysis.context_for_project(db, authorization, x_tenant_id, project_id)
-        connected_data = build_project_data(db, ctx, project)
-        tenant, user = ctx.tenant, ctx.user
-    else:
-        tenant, user = get_or_create_default_context(db)
-    project = db.query(Project).filter(Project.id == project_id, Project.tenant_id == tenant.id).first()
-    if not project:
-        raise HTTPException(status_code=404, detail='Project not found')
+                                       ctx=Depends(project_write_context)):
+    tenant, user = ctx.tenant, ctx.user
+    project_access(db, ctx, project_id, duty="manage")
+    project = project_access(db, ctx, project_id, duty="finance")
+    connected_data = build_project_data(db, ctx, project)
 
     references = [
         evidence for evidence in db.query(Evidence).filter(
@@ -293,26 +276,19 @@ def generate_reference_decision_report(project_id: int, db: Session = Depends(ge
 
 @router.get('/reports/files/{evidence_id}')
 def download_report_file(evidence_id: int, db: Session = Depends(get_db),
-                         authorization: Optional[str] = Header(default=None),
-                         x_tenant_id: Optional[str] = Header(default=None)):
-    ctx = None
-    if authorization:
-        from app.services.auth import resolve_request_context
-        ctx = resolve_request_context(db, authorization=authorization, tenant_header=x_tenant_id)
-    tenant_id = ctx.tenant.id if ctx else get_default_tenant_id(db)
+                         ctx=Depends(project_context)):
+    if ctx.user.group_code not in {"Organizer", "Investor"}:
+        raise HTTPException(403, "当前角色没有报告下载权限")
     evidence = db.query(Evidence).join(Project, Evidence.project_id == Project.id).filter(
         Evidence.id == evidence_id,
-        Project.tenant_id == tenant_id,
+        Project.tenant_id == ctx.tenant.id,
         Evidence.evidence_type.in_({'feasibility_report', 'reference_decision_report'}),
     ).first()
     if not evidence:
         raise HTTPException(status_code=404, detail='Report file not found')
+    project_access(db, ctx, evidence.project_id, duty="finance")
     metadata = evidence.meta or {}
-    if metadata.get('connected_data'):
-        live_analysis.context_for_project(db, authorization, x_tenant_id, evidence.project_id)
-        from app.services.collaboration import project_access
-        project_access(db, ctx, evidence.project_id, duty='finance')
-        snapshot_access(db, ctx, metadata['connected_data'])
+    snapshot_access(db, ctx, metadata.get('connected_data'))
     local_path = metadata.get("local_path")
     if local_path and os.path.exists(local_path):
         return FileResponse(
@@ -330,12 +306,30 @@ def download_report_file(evidence_id: int, db: Session = Depends(get_db),
         raise HTTPException(status_code=502, detail='Report download link is unavailable') from None
     return RedirectResponse(target["url"], status_code=307)
 
+def organizer_projects(db, ctx, duty):
+    projects = []
+    for project in db.query(Project).filter_by(tenant_id=ctx.tenant.id):
+        try:
+            project_access(db, ctx, project.id, duty=duty)
+        except HTTPException:
+            continue
+        projects.append(project)
+    return projects
+
+
+def managed_shows(db, ctx):
+    project_ids = [p.id for p in organizer_projects(db, ctx, 'manage')]
+    return db.query(Show).join(ShowProjectBinding, ShowProjectBinding.show_id == Show.id).filter(
+        ShowProjectBinding.tenant_id == ctx.tenant.id, ShowProjectBinding.project_id.in_(project_ids),
+    ).order_by(Show.id.desc()).all()
+
+
 @router.get('/analytics/dashboard')
-def dashboard_analytics(db: Session = Depends(get_db)):
-    tenant_id = get_default_tenant_id(db)
-    projects = db.query(Project).filter(Project.tenant_id == tenant_id).all()
+def dashboard_analytics(db: Session = Depends(get_db), ctx=Depends(project_write_context)):
+    projects = organizer_projects(db, ctx, 'collaborate')
     project_ids = [project.id for project in projects]
-    versions_by_project = current_version_by_project(db, project_ids)
+    finance_ids = set(project_ids) & {p.id for p in organizer_projects(db, ctx, 'finance')}
+    versions_by_project = current_version_by_project(db, finance_ids)
     neutral_profit_total = sum(
         neutral_profit_from_version(versions_by_project.get(project.id))
         for project in projects
@@ -344,10 +338,13 @@ def dashboard_analytics(db: Session = Depends(get_db)):
     calculated_projects = sum(1 for project in projects if project.status == 'calculated')
     pending_confirmation_projects = sum(1 for project in projects if project.status == 'pending_confirmation')
     pending_tasks = db.query(Task).filter(Task.project_id.in_(project_ids), Task.status == 'pending').count() if project_ids else 0
-    reservations = db.query(Order).count()
-    on_sale_shows = db.query(Show).filter(Show.status == 'on_sale').count()
+    shows = managed_shows(db, ctx)
+    reservations = db.query(Order).filter(Order.tenant_id == ctx.tenant.id,
+                                          Order.show_id.in_([show.id for show in shows])).count()
+    on_sale_shows = sum(show.status == 'on_sale' for show in shows)
     evidence_count = db.query(Evidence).filter(Evidence.project_id.in_(project_ids)).count() if project_ids else 0
-    external_jobs = db.query(ExternalDataJob).filter(ExternalDataJob.tenant_id == tenant_id).count()
+    external_jobs = db.query(ExternalDataJob).filter(
+        ExternalDataJob.tenant_id == ctx.tenant.id, ExternalDataJob.project_id.in_(project_ids)).count()
 
     summary = {
         "active_projects": active_projects,
@@ -371,14 +368,14 @@ def dashboard_analytics(db: Session = Depends(get_db)):
     return json_ok({"summary": summary, "metrics": metrics})
 
 @router.get('/ticketing/summary')
-def ticketing_summary(db: Session = Depends(get_db)):
-    shows = db.query(Show).order_by(Show.id.desc()).all()
+def ticketing_summary(db: Session = Depends(get_db), ctx=Depends(project_write_context)):
+    shows = managed_shows(db, ctx)
     reservation_counts = dict(
         db.query(Order.show_id, func.count(Order.id))
+        .filter(Order.tenant_id == ctx.tenant.id, Order.show_id.in_([show.id for show in shows]))
         .group_by(Order.show_id)
         .all()
     )
-    show_titles = {show.id: show.title for show in shows}
     show_rows = [
         {
             **ShowOut.model_validate(show).model_dump(),
@@ -387,7 +384,6 @@ def ticketing_summary(db: Session = Depends(get_db)):
         for show in shows
     ]
     show_rows.sort(key=lambda item: (item["reservation_count"], item["id"]), reverse=True)
-    orders = db.query(Order).order_by(Order.id.desc()).limit(50).all()
     summary = {
         "total_shows": len(shows),
         "on_sale_shows": sum(1 for show in shows if show.status == 'on_sale'),
@@ -396,5 +392,5 @@ def ticketing_summary(db: Session = Depends(get_db)):
     return json_ok({
         "summary": summary,
         "shows": show_rows,
-        "orders": [serialize_order(order, show_titles.get(order.show_id, '')) for order in orders],
+        "orders": [],
     })

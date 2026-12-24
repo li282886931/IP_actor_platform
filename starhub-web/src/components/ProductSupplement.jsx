@@ -121,7 +121,7 @@ export default function ProductSupplement({ projectId, role }) {
   }
   function run(fn) { try { fn() } catch (e) { setError(e.message) } }
   if (!workspace) return <section className="panel product-supplement"><h3>产品补充</h3>{error ? <div role="alert">{error} <button className="button button-secondary" onClick={() => load(true)}>重试</button></div> : <p role="status">正在加载产品补充…</p>}</section>
-  if (workspace.visibility === 'external' || role !== 'B') return <section className="panel product-supplement"><h3>项目核验进度</h3>{!workspace.assessments.length && <p className="role-muted">暂无记录</p>}{workspace.assessments.map(r => <div key={r.id}>{r.checkpoints.map(c => <p key={c.key}>{c.date || '日期待补齐'} · {c.label} · {states[c.status]}</p>)}{r.footnotes?.map((s, i) => <SourceNote key={i} source={s} />)}</div>)}</section>
+  if (workspace.visibility === 'external' || role !== 'Organizer') return <section className="panel product-supplement"><h3>项目核验进度</h3>{!workspace.assessments.length && <p className="role-muted">暂无记录</p>}{workspace.assessments.map(r => <div key={r.id}>{r.checkpoints.map(c => <p key={c.key}>{c.date || '日期待补齐'} · {c.label} · {states[c.status]}</p>)}{r.footnotes?.map((s, i) => <SourceNote key={i} source={s} />)}</div>)}</section>
   const catalog = workspace.catalog || {}, report = workspace.assessments.find(r => String(r.id) === selectedReport) || workspace.assessments[0]
   function getSource(row) {
     const source = sourceValue(row?.source || commonSource)

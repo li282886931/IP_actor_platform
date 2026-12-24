@@ -1,0 +1,83 @@
+<template>
+ <view class="bpm" :data-pen-code="code" :data-pen-node="board.id">
+  <view class="bpm-head"><text>品牌方工作区</text><text class="bpm-title">{{board.title}}</text><text>合作资料与交付凭证按当前账号展示。</text></view>
+  <text v-if="loading">正在加载…</text><view v-else-if="error" role="alert">{{error}}<button @tap="load">重试</button></view>
+  <template v-else>
+  <view v-if="['BR03','BR04','BR06','BR10','BR11'].includes(code)&&project" class="bpm-project">
+   <text>当前合作项目：{{project.name}}</text>
+   <picker v-if="code!=='BR03' && projects.length>1" :range="projects" range-key="name" @change="select(projects[Number($event.detail.value)].id)"><view>切换项目 ▾</view></picker>
+  </view>
+  <view v-for="(f,i) in frames" :key="f.id" class="bpm-panel" :class="{'bpm-steps-panel':f.name==='八步项目导航'}" :data-node="f.id" :style="{minHeight:f.h+'px',marginTop:(i ? Math.max(8,f.y-frames[i-1].y-frames[i-1].h) : 16)+'px'}">
+   <view v-if="f.name==='八步项目导航'" class="bpm-steps"><button v-for="(pair,i) in flowLabels" :key="i" :class="{active:roleStage(code)===i+1}" :aria-current="roleStage(code)===i+1?'step':null" @tap="go(targets[i])"><text class="bpm-step-name">{{i+1}} {{pair[0]}}</text><text class="bpm-step-note">{{pair[1]}}</text></button></view>
+   <template v-else>
+    <text class="bpm-label">{{f.name==='票务核心页入口'?'品牌合作评估':f.name}}</text>
+    <view v-if="f.name==='品牌方常用操作'" class="bpm-shortcuts"><button v-for="s in brandShortcuts" :key="s[0]" @tap="navigate(s[3]||s[0])"><text class="bpm-label">{{s[1]}}</text><text>{{s[2]}}</text></button></view>
+    <text v-else-if="f.name==='合作候选'">{{candidateCount}} 个</text><text v-else-if="f.name==='权益待确认'">{{pending}} 项</text>
+    <text v-else-if="f.name==='实际销售'">暂无独立销售记录；曝光不折算销量。</text>
+    <template v-else-if="f.name==='目标受众'"><text>{{project?.city||'城市与画像来源待补'}}</text></template>
+    <text v-else-if="f.name==='联合视觉露出'||f.name==='现场体验区'">{{rightName(f.name)}}</text>
+    <text v-else-if="f.name==='实际销售 ROI'">{{sales}}</text>
+    <template v-else-if="f.name==='访问边界'"><text>仅查看获授权合作材料。</text><button @tap="openDetails=!openDetails">{{openDetails?'收起':'查看候选与材料'}}</button><BrandPanel v-if="openDetails" :code="code" :project-id="id" @select-project="select"/></template>
+    <template v-else-if="['角色表单','成功回执','参数与材料','当前步骤所需资料'].includes(f.name)">
+     <picker v-if="projects.length>1 && code==='BR08'" :range="projects" range-key="name" @change="select(projects[Number($event.detail.value)].id)"><view>{{project?.name}} ▾</view></picker>
+     <text v-if="code==='BR03' && !id">暂无记录</text><BrandPanel v-else :key="code+':'+id" :code="code" :project-id="id" @select-project="select"/>
+    </template>
+    <text v-else-if="f.name==='核验说明'">估值、曝光与实际销售分别核验；无来源不显示 ROI。</text>
+    <text v-else-if="f.name==='提交提示'">草稿仅本人可见，发送后才生成回执。</text>
+    <template v-else-if="f.name==='首次使用三步'"><text>① 查看已开放候选　② 提交意向并等待审核　③ 获准后填写需求、验收交付</text><view class="bpm-choices"><button v-for="g in ['曝光','互动','转化']" :key="g" :class="{active:goal===g}" :aria-pressed="goal===g" @tap="goal=g">{{g}}</button></view></template>
+    <template v-else-if="f.name==='获取结果与来源'"><text>合作候选 {{candidateCount}} 个 · 已共享权益 {{rights.length}} 项</text><text>{{goal==='转化'?'实际销售需独立凭证。':'按当前合作目标核对来源及权益。'}}</text></template>
+    <template v-else-if="f.name==='数据结果与处理动作' && code==='BR08'"><text>没有已核验的授权画像和规则时，匹配分待评估。</text><text>问卷只代表参与者；不读取主办方完整成本或观众个人信息。</text><button @tap="go('BR09')">查看样本来源</button><button @tap="go('BR10')">查看合作权益</button></template>
+    <text v-else-if="f.name==='数据结果与处理动作'">{{code.startsWith('BR09')?'仅展示匿名城市意向；登记不代表购票。':('已共享权益 '+rights.length+' 项 · 实际销售 ROI：'+sales)}}</text>
+    <text v-else-if="f.name==='阻塞条件与下一步'">资料待核验。无有效销售凭证不生成实际销售 ROI。</text>
+    <text v-else>{{f.name==='下一步'?'查看回执和协作进度，不跳过验收。':'仅在当前品牌合作范围内查看。'}}</text>
+   </template></view>
+   <button @tap="go(next[code])">下一步：{{layouts.mobile[next[code]].title}}</button>
+   <view class="bpm-actions"><button v-for="k in ['BR01','BR03','BR04','BR06','BR07','BR08','BR09','BR10','BR11']" :key="k" @tap="go(k)">{{layouts.mobile[k].title}}</button></view>
+  </template>
+  <view class="bpm-actions"><button @tap="emit('assistant')">数据助手</button><button @tap="openPreferences()">个人关注</button><button @tap="emit('account')">切换空间</button><button @tap="leave">退出登录</button></view>
+ </view>
+</template>
+<script setup lang="uts">
+import {roleFlow} from '../services/roleFlow.js'
+const {labels:flowLabels,targets:roleTargets,stage:roleStage}=roleFlow('Brand','mobile')
+import {openPreferences} from '../services/preferences.js'
+import {computed,ref,onMounted} from 'vue'
+import BrandPanel from './BrandPanel.uvue'
+import layouts from '../pen/brandLayout.json'
+import {brandShortcuts} from '../services/brandJourney.js'
+
+import {request,session,currentProject,setProject,logout,navigate} from '../services/request.js'
+const props=defineProps({code:{type:String,required:true}}),code=props.code,emit=defineEmits(['assistant','account'])
+const board=layouts.mobile[code],frames=board.frames.slice().sort((a,b)=>a.y-b.y)
+const projects=ref<any[]>([]),records=ref<any[]>([]),loading=ref(true),error=ref(''),selected=ref(currentProject()),goal=ref('曝光'),openDetails=ref(code==='BR02')
+const candidateCount=ref(0)
+const project=computed(()=>projects.value.find(p=>p.id===selected.value)||projects.value[0]),id=computed(()=>project.value?.id||0)
+const rights=computed(()=>project.value?.rights||[]),pending=computed(()=>projects.value.reduce((n,p)=>n+(p.rights||[]).filter(r=>['shared','replied'].includes(r.status)).length,0))
+const sales=computed(()=>{const r=records.value.find(r=>r.kind==='sponsorship'&&r.project_id===id.value&&r.status==='verified');return Number.isFinite(r?.result?.sales_roi)?(r.result.sales_roi*100).toFixed(1)+'%':'待评估'})
+const next={BR01:'BR02',BR02:'BR03',BR03:'BR04',BR04:'BR11',BR06:'BR10',BR07:'BR02',BR08:'BR09',BR09:'BR10',BR09D:'BR10',BR10:'BR11',BR11:'BR06'}
+const targets=roleTargets
+function rightName(k){return rights.value.find(r=>r.rights_type===(k==='现场体验区'?'现场':'内容'))?.title||'暂无记录'}
+function select(v){if(projects.value.some(p=>p.id===v)){selected.value=v;setProject(v)}}
+function go(k){if(id.value)setProject(id.value);navigate(k)}
+function leave(){logout();uni.reLaunch({url:'/pages/x00/index'})}
+async function load(){loading.value=true;error.value='';try{if(session().user?.group_code!=='Brand')throw new Error('缺少品牌方权限。')
+ const [w,d]=await Promise.all([request('/workspaces/brand'),request('/decision/workspace')]);projects.value=w.projects||[];candidateCount.value=new Set([...projects.value,...(w.discovery||[])].map(p=>p.id)).size;records.value=d.records||[]}
+ catch(e){error.value=e.message||'加载失败，请重试'}finally{loading.value=false}}
+onMounted(load)
+</script>
+<style scoped>
+.bpm{background:linear-gradient(155deg,#eaf1fc,#f0edf7,#e9f4f4);padding:16px 18px 32px;color:#1d1d1f;min-height:100vh}.bpm-head,.bpm-panel{display:flex;flex-direction:column;gap:8px}.bpm-head{padding:18px 0}.bpm-title{font-weight:600;font-size:23px}.bpm-panel{margin:12px 0;padding:14px;background:#ffffffc4;border:1px solid white;border-radius:18px;box-sizing:border-box}.bpm-label{font-size:16px;font-weight:600}.bpm-steps,.bpm-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}.bpm-steps{grid-template-columns:repeat(4,minmax(0,1fr))}.bpm button{font-size:13px;min-height:40px;margin:3px 0;color:#15528c}.bpm-steps button{font-size:10px;padding:2px}.bpm-steps text{display:block}
+.bpm .bpm-panel{margin-bottom:0;box-sizing:border-box}
+.bpm-choices{display:flex;flex-direction:row;flex-wrap:wrap;gap:8px}
+.bpm .bpm-choices button{margin:0;padding:0 14px;border:1px solid #cbd8e9;border-radius:22px;background:#fff;color:#34445a}
+.bpm .bpm-choices button.active{background:#deebff;border-color:#b4d1f4;color:#005bb6}
+.bpm-shortcuts{display:flex;flex-direction:column;gap:8px}
+.bpm .bpm-shortcuts button{display:flex;flex-direction:column;align-items:flex-start;gap:2px;background:#ffffffb8;border:1px solid #d9e4f1;border-radius:14px;text-align:left;line-height:1.5;padding:8px 12px}
+.bpm-project{display:flex;flex-direction:row;flex-wrap:wrap;gap:8px;padding:8px 12px;border-radius:12px;background:#ffffffb8}
+.bpm-panel.bpm-steps-panel{padding:6px 8px}.bpm .bpm-steps button{min-height:38px;height:38px;line-height:1.35;margin:0;padding:4px}.bpm-panel>.bpm-label{line-height:1.4}
+.bpm .bpm-steps{grid-template-columns:repeat(3,minmax(0,1fr))}
+.bpm .bpm-steps button{text-align:left;white-space:normal;padding:3px 6px;background:#f3f7fd;border:1px solid #dce7f4;border-radius:8px;color:#394d65}
+.bpm .bpm-steps button.active{background:#deebff;border-color:#b4d1f4;color:#005bb6}
+.bpm .bpm-steps .bpm-step-name{font-size:11px;font-weight:700;line-height:15px}
+.bpm .bpm-steps .bpm-step-note{font-size:10px;line-height:13px}
+</style>

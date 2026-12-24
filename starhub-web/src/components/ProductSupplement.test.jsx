@@ -17,7 +17,7 @@ beforeEach(() => { getProductSupplement.mockResolvedValue(response(data())); sup
 afterEach(() => { cleanup(); vi.clearAllMocks() })
 
 it('has an honest empty state and no computed numbers before inputs', async () => {
-  render(<ProductSupplement projectId={3} role="B" />)
+  render(<ProductSupplement projectId={3} role="Organizer" />)
   expect(await screen.findByRole('heading', { name: '产品补充 · 票池与风控工作区' })).toBeInTheDocument()
   expect(screen.getAllByText('暂无记录').length).toBeGreaterThan(0)
   expect(screen.queryByText('50.00%')).not.toBeInTheDocument()
@@ -25,12 +25,12 @@ it('has an honest empty state and no computed numbers before inputs', async () =
 })
 it('explains missing project permissions rather than displaying a generic loading failure',async()=>{
   getProductSupplement.mockRejectedValueOnce({response:{status:403}})
-  render(<ProductSupplement projectId={3} role="B" />)
+  render(<ProductSupplement projectId={3} role="Organizer" />)
   expect(await screen.findByRole('alert')).toHaveTextContent('当前账号没有查看产品补充的权限，请联系管理员。')
 })
 
 it('builds structured ticket input, keeps missing values absent, and saves a project-scoped snapshot', async () => {
-  render(<ProductSupplement projectId={3} role="B" />)
+  render(<ProductSupplement projectId={3} role="Organizer" />)
   await screen.findByLabelText('补充计算配置')
   const user = userEvent.setup()
   fireEvent.change(screen.getByLabelText('补充测算日期'), { target: { value: '2026-12-15' } })
@@ -46,7 +46,7 @@ it('builds structured ticket input, keeps missing values absent, and saves a pro
 
 it('restores saved values and renders the immutable report and original source', async () => {
   getProductSupplement.mockResolvedValue(response(data({ assessments: [report()] })))
-  render(<ProductSupplement projectId={3} role="B" />)
+  render(<ProductSupplement projectId={3} role="Organizer" />)
   expect(await screen.findByLabelText('补充总成本（元）')).toHaveValue(10000)
   expect(screen.getByLabelText('票档1基准销量')).toHaveValue(50)
   expect(screen.getByText('未获批文已启动预售')).toBeInTheDocument()
@@ -57,7 +57,7 @@ it('restores saved values and renders the immutable report and original source',
 
 it('retries loading and keeps the same request key after a lost save response', async () => {
   getProductSupplement.mockRejectedValueOnce(new Error('offline'))
-  render(<ProductSupplement projectId={3} role="B" />)
+  render(<ProductSupplement projectId={3} role="Organizer" />)
   await userEvent.click(await screen.findByRole('button', { name: '重试' }))
   await screen.findByLabelText('补充测算日期')
   fireEvent.change(screen.getByLabelText('补充测算日期'), { target: { value: '2026-12-15' } })
@@ -70,7 +70,7 @@ it('retries loading and keeps the same request key after a lost save response', 
 
 it('external roles see checkpoint progress without cost inputs or rankings', async () => {
   getProductSupplement.mockResolvedValue(response({ visibility: 'external', assessments: [{ id: 8, checkpoints: report().payload.result.checkpoints }] }))
-  render(<ProductSupplement projectId={3} role="G" />)
+  render(<ProductSupplement projectId={3} role="Government" />)
   expect(await screen.findByRole('heading', { name: '项目核验进度' })).toBeInTheDocument()
   expect(screen.getByText(/2026-12-21 · 许可与场地函/)).toBeInTheDocument()
   expect(screen.queryByLabelText('补充总成本（元）')).not.toBeInTheDocument()
@@ -80,13 +80,13 @@ it('external roles see checkpoint progress without cost inputs or rankings', asy
 it('dispatches the configured triggered rule to the real task API', async () => {
   const saved = report(); saved.payload.result.rule_hits = [{ key: 'R01', message: '销量不足' }]; saved.payload.result.rule_actions = [{ rule_key: 'R01', owner_id: 6, action: '复核票档' }]
   getProductSupplement.mockResolvedValue(response(data({ assessments: [saved] })))
-  render(<ProductSupplement projectId={3} role="B" />)
+  render(<ProductSupplement projectId={3} role="Organizer" />)
   await userEvent.click(await screen.findByRole('button', { name: '派给负责人 #6' }))
   expect(supplementMutation).toHaveBeenCalledWith(3, 'dispatch', { assessment_id: 8, rule_keys: ['R01'] }, expect.any(String))
 })
 
 it('saves a financially confirmed config with explicit signed metadata', async () => {
-  render(<ProductSupplement projectId={3} role="B" />)
+  render(<ProductSupplement projectId={3} role="Organizer" />)
   await screen.findByLabelText('补充版本名称')
   await userEvent.click(screen.getByText('配置财务口径、节点与权重'))
   await userEvent.click(screen.getByRole('button', { name: '保存配置版本' }))
@@ -96,7 +96,7 @@ it('saves a financially confirmed config with explicit signed metadata', async (
 it('allows manual sign-off only after a reviewable report and sends proof ids', async () => {
   const saved = report(); saved.payload.result.status = 'ready_for_review'
   getProductSupplement.mockResolvedValue(response(data({ assessments: [saved] })))
-  render(<ProductSupplement projectId={3} role="B" />)
+  render(<ProductSupplement projectId={3} role="Organizer" />)
   await screen.findByLabelText('补充报告核验材料编号')
   await userEvent.type(screen.getByLabelText('补充报告核验材料编号'), '4')
   await userEvent.type(screen.getByLabelText('补充报告签署说明'), '人工复核通过')

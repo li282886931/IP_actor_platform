@@ -1,22 +1,27 @@
 <template>
-  <view class="pen-page">
+  <view class="pen-page login-page">
     <view class="pen-brand"><image class="pen-brand-mark" src="/static/brand/ruiyin.svg" mode="aspectFit" /><text class="pen-eyebrow">锐音场</text></view>
     <text class="pen-title">登录锐音场</text>
-    <text class="pen-muted">请使用管理员分配的账号</text>
-    <view class="pen-glass">
-      <view class="pen-row"><checkbox :checked="agreed" @tap="agreed = !agreed" /><text class="pen-muted">我已阅读并同意服务协议与隐私指引</text></view>
+    <text class="pen-muted">请使用业务账号登录</text>
+    <view class="pen-glass login-card">
+      <view class="pen-row login-consent"><checkbox :checked="agreed" @tap="agreed = !agreed" /><text class="pen-muted">我已阅读并同意服务协议与隐私指引</text></view>
       <button class="pen-secondary" @tap="showPrivacy = !showPrivacy">查看服务协议与隐私指引</button>
       <view v-if="showPrivacy"><view v-for="document in [legal.terms,legal.privacy]" :key="document.title"><text class="pen-label">{{ document.title }} · {{ document.version }}</text><text v-for="section in document.sections" :key="section" class="pen-muted">{{ section }}</text></view></view>
       <!-- #ifdef MP-WEIXIN -->
       <button class="pen-primary" open-type="getPhoneNumber" :disabled="busy || !agreed" @getphonenumber="phoneLogin">手机号快捷登录</button>
       <!-- #endif -->
-      <text class="pen-muted">也可以使用账号密码登录</text>
-      <view class="pen-field"><text class="pen-label">账号</text><input class="pen-input" v-model="account" placeholder="输入账号或手机号" /></view>
-      <view class="pen-field"><text class="pen-label">密码</text><input class="pen-input" v-model="password" :password="true" placeholder="输入密码" /></view>
-      <view class="pen-field"><text class="pen-label">验证码</text><view class="pen-row"><input class="pen-input" v-model="captchaCode" placeholder="输入图形验证码" /><image v-if="captchaImage" class="pen-captcha" :src="captchaImage" @tap="refreshCaptcha" /><button v-else class="pen-small pen-secondary" @tap="refreshCaptcha">重试</button></view></view>
+      <text class="pen-muted login-account-hint">也可以使用账号密码登录</text>
+      <view class="login-fields">
+        <view class="login-field"><text class="pen-label login-label">账号</text><input class="pen-input login-input" v-model="account" placeholder="输入账号或手机号" /></view>
+        <view class="login-field"><text class="pen-label login-label">密码</text><input class="pen-input login-input" v-model="password" :password="true" placeholder="输入密码" /></view>
+        <view class="login-field"><text class="pen-label login-label">验证码</text><view class="login-captcha-row"><input class="pen-input login-input login-captcha-input" v-model="captchaCode" placeholder="输入图形验证码" /><image v-if="captchaImage" class="pen-captcha login-captcha" mode="aspectFit" :src="captchaImage" @tap="refreshCaptcha" /><button v-else class="pen-small pen-secondary login-captcha-retry" @tap="refreshCaptcha">重试</button></view></view>
+      </view>
       <text v-if="error" class="pen-muted pen-error">{{ error }}</text>
       <button class="pen-primary" :disabled="busy || !agreed" @tap="login">{{ busy ? '登录中…' : '账号密码登录' }}</button>
     </view>
+    <!-- #ifdef MP-WEIXIN -->
+    <button class="pen-secondary pen-small" @tap="openSharePage">分享小程序</button>
+    <!-- #endif -->
   </view>
 </template>
 <script setup lang="uts">
@@ -24,12 +29,14 @@ import { ref, onMounted } from 'vue'
 import { request, saveSession, session } from '../services/request.js'
 import { rolePrefix } from '../services/domain.js'
 import legal from '../pen/legalDocuments.json'
+import {openSharePage} from '../services/share.js'
 const account=ref(''), password=ref(''), captchaCode=ref(''), captchaImage=ref(''), captchaId=ref('')
 const agreed=ref(false), busy=ref(false), error=ref(''), showPrivacy=ref(false)
 function home() {
   const s=session()
-  const prefix=rolePrefix[s.user?.can_manage_users ? 'Admin' : s.user?.group_code] || 'C'
-  uni.reLaunch({url:'/pages/'+(prefix==='AD'?'ad04':prefix.toLowerCase()+'01')+'/index'})
+  if(!s.token)return
+  const prefix=rolePrefix[s.user?.group_code] || 'C'
+  uni.reLaunch({url:'/pages/'+prefix.toLowerCase()+'01/index'})
 }
 async function refreshCaptcha() {
   try { const data=await request('/auth/captcha');captchaId.value=data.captcha_id;captchaImage.value=data.captcha_image;captchaCode.value='' }
@@ -40,7 +47,7 @@ async function login() {
   if(!agreed.value){error.value='请先阅读并同意服务协议与隐私指引。';return}
   if(!account.value.trim() || !password.value || !captchaCode.value.trim() || !captchaId.value){error.value='请填写账号、密码和验证码。';return}
   busy.value=true;error.value=''
-  try { const data=await request('/auth/web-login','POST',{account:account.value.trim(),password:password.value,captcha_id:captchaId.value,captcha_code:captchaCode.value.trim().toUpperCase()});saveSession(data);password.value='';home() }
+  try { const data=await request('/auth/miniapp-login','POST',{account:account.value.trim(),password:password.value,captcha_id:captchaId.value,captcha_code:captchaCode.value.trim().toUpperCase()});saveSession(data);password.value='';home() }
   catch(e:unknown) {error.value=e instanceof Error?e.message:'登录失败，请重试';await refreshCaptcha()}
   finally {busy.value=false}
 }
@@ -56,3 +63,18 @@ async function phoneLogin(e) {
 }
 onMounted(()=>{if(session().token) home(); else refreshCaptcha()})
 </script>
+
+<style scoped>
+.login-page { padding-bottom: 24px; }
+.login-card { padding: 14px 16px; margin-top: 12px; }
+.login-consent { justify-content: flex-start; min-height: 44px; padding: 0; }
+.login-account-hint { margin: 12px 0 8px; }
+.login-field { margin: 0 0 8px; }
+.login-field:last-child { margin-bottom: 0; }
+.login-label { margin-bottom: 4px; font-size: 14px; line-height: 20px; }
+.login-input { height: 44px; padding: 0 12px; }
+.login-captcha-row { display: flex; flex-direction: row; align-items: center; }
+.login-captcha-input { flex: 1; min-width: 0; width: 0; }
+.login-captcha { flex-shrink: 0; width: 96px; height: 44px; margin-left: 8px; }
+.login-captcha-retry { flex-shrink: 0; min-height: 44px; margin: 0 0 0 8px; }
+</style>

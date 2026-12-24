@@ -13,7 +13,7 @@ from app.services.project_data import snapshot_access
 
 
 def access(db, ctx, project_id):
-    if ctx.user.group_code not in {'B', 'Investor'}:
+    if ctx.user.group_code not in {'Organizer', 'Investor'}:
         raise HTTPException(403, '缺少项目财务报告权限')
     return project_access(db, ctx, project_id, duty='finance')
 

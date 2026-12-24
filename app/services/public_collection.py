@@ -1,6 +1,7 @@
 """Plan safe, reviewable public-data collection from persisted project fields."""
 import hashlib
 import json
+import re
 from datetime import date, datetime, timezone
 from urllib.parse import urlsplit
 
@@ -37,6 +38,24 @@ def build_search_query(project: Project) -> str:
         (project.schedule or "").strip(),
     ]
     return " ".join(term for term in terms if term)
+
+
+def project_search_keywords(project: Project) -> list[str]:
+    """Names and locations are independent search terms; dates are a last resort."""
+    title = (project.name or "").strip()
+    title = re.sub(r"(?:市场分析|项目概算|可行性研究报告|可研报告|可研|项目)$", "", title).strip() or title
+    short_title = re.sub(
+        r"(?:云南|四川|贵州|重庆|北京|天津|上海|广东|广西|湖北|湖南|江西|浙江|江苏|安徽|福建|山东|山西|河南|河北|"
+        r"陕西|甘肃|青海|宁夏|新疆|内蒙古|西藏|辽宁|吉林|黑龙江|海南|香港|澳门|台湾)(?:省|市)?站$",
+        "", title,
+    ).strip()
+    if len(short_title) >= 2:
+        title = short_title
+    terms = [(value or "").strip()[:80] for value in
+             (title, project.artist_name, project.venue, project.city)]
+    keywords = list(dict.fromkeys(term for term in terms if term))
+    schedule = (project.schedule or "").strip()[:80]
+    return keywords or ([schedule] if schedule else [])
 
 
 def _run_date(run_date: date | None) -> date:
@@ -144,7 +163,8 @@ def _job_parameters(project: Project, source: DataSource, connector_key: str, ru
     }
     if connector_key in {"baidu_search", "volcengine_search"}:
         parameters.update({
-            "query": build_search_query(project),
+            "query": build_search_query(project) or (project.name or "").strip(),
+            "search_keywords": project_search_keywords(project),
             "allowed_domains": sorted(TRUSTED_PUBLIC_DOMAINS),
         })
     elif connector_key == "amap":
@@ -158,8 +178,8 @@ def _job_parameters(project: Project, source: DataSource, connector_key: str, ru
 
 
 def _skip_reason(project: Project, connector_key: str, run_day: date) -> str:
-    if connector_key in {"baidu_search", "volcengine_search"} and not build_search_query(project):
-        return "artist_name, city, venue, or schedule is required"
+    if connector_key in {"baidu_search", "volcengine_search"} and not project_search_keywords(project):
+        return "project name, artist, city, venue, or schedule is required"
     if connector_key == "amap" and not ((project.city or "").strip() or (project.venue or "").strip()):
         return "city or venue is required"
     if connector_key == "qweather":
@@ -185,6 +205,9 @@ def plan_project_collection(db, project: Project, *, trigger: str, run_date: dat
     jobs = []
     for source in (() if activity_only else sources):
         connector_key = source.connector_key
+        allowed_projects = (source.scope_config or {}).get("project_ids")
+        if allowed_projects and project.id not in allowed_projects:
+            continue
         skip_reason = _skip_reason(project, connector_key, run_day)
         event = _reserve_event(db, project, source, trigger, run_day, {
             "trigger": trigger,

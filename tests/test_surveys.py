@@ -103,7 +103,7 @@ def test_other_owner_and_other_tenant_cannot_read(collaboration):
     row = create(client, ids)
     with sessions() as db:
         other = db.query(User).filter_by(account="brand_user").one()
-        other.group_code = "B"
+        other.group_code = "Organizer"
         tenant = Tenant(name="其他空间", status="active")
         db.add(tenant)
         db.flush()

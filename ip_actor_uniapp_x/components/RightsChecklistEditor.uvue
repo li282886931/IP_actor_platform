@@ -1,0 +1,26 @@
+<template>
+  <view class="pen-field">
+    <text class="pen-label">权益类型</text>
+    <view class="pen-actions"><button v-for="type in rightsTypes" :key="type" class="pen-secondary pen-small"
+      @tap="$emit('type', rightsType === type ? '' : type)">{{ rightsType === type ? '✓ ' : '' }}{{ type }}</button></view>
+    <text class="pen-label">权益交付清单</text>
+    <view v-for="(row,index) in items" :key="index" class="pen-field">
+      <text class="pen-label">交付项 {{ index + 1 }}</text>
+      <view v-for="field in checklistFields" :key="field[0]" class="pen-field">
+        <text class="pen-muted">{{ field[1] }}</text>
+        <picker v-if="field[0] === 'delivery_date'" mode="date" :value="row[field[0]] || ''"
+          @change="update(index,field[0],$event.detail.value)"><text>{{ row[field[0]] || '选择日期' }}</text></picker>
+        <input v-else class="pen-input" :type="field[0] === 'quantity' || field[0] === 'frequency' ? 'number' : 'text'"
+          :value="String(row[field[0]] ?? '')" @input="update(index,field[0],$event.detail.value)" />
+      </view>
+      <button class="pen-secondary pen-small" @tap="$emit('items',items.filter((_,i)=>i!==index))">移除该项</button>
+    </view>
+    <button class="pen-secondary pen-small" :disabled="items.length >= 30" @tap="$emit('items',[...items,{}])">添加交付项</button>
+  </view>
+</template>
+<script setup lang="uts">
+import {checklistFields, rightsTypes} from '../services/brand.js'
+const props=defineProps({items:{type:Array,default:()=>[]},rightsType:{type:String,default:''}})
+const emit=defineEmits(['items','type'])
+function update(index,key,value){emit('items',props.items.map((row,i)=>i===index?{...row,[key]:value}:row))}
+</script>

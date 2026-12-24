@@ -123,7 +123,7 @@ def decision_context(db, context, project, version=None):
     internal = False
     try:
         project_access(db, context, project.id, duty='finance')
-        internal = context.user.group_code in {'B', 'Investor'}
+        internal = context.user.group_code in {'Organizer', 'Investor'}
     except HTTPException:
         pass
     result = {'id': project.id, 'name': project.name, 'city': project.city,

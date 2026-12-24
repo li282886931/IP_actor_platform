@@ -1,0 +1,146 @@
+import {render,screen,cleanup,within,fireEvent} from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import {MemoryRouter} from 'react-router-dom'
+import {vi,it,expect,afterEach} from 'vitest'
+import layout from '../../../ip_actor_uniapp_x/pen/brandLayout.json'
+import Board,{brandRoute} from './BrandBoard'
+import {getBrandWorkspace} from '../api'
+import {BrandProjectData} from '../pages/BrandWorkspace'
+import BrandDiscoveryManagement from '../pages/BrandDiscoveryManagement'
+import {collaborationClient,collaborationMutation} from '../collaborationApi'
+vi.mock('../api',()=>({getBrandWorkspace:vi.fn(async()=>({data:{data:{projects:[]}}})),getBrandAudience:vi.fn(async()=>({data:{data:{cities:[],month:'2026-12',people:0}}}))}))
+vi.mock('../decisionApi',()=>({getDecisionWorkspace:async()=>({data:{data:{projects:[],records:[]}}})}))
+vi.mock('../collaborationApi',()=>({getCollaboration:async()=>({data:{data:{items:[],projects:[],members:[]}}}),
+ collaborationClient:{get:vi.fn()},collaborationMutation:vi.fn()}))
+afterEach(cleanup)
+afterEach(()=>vi.useRealTimers())
+it.each(Object.entries(layout.web))('renders only the mapped brand work area for %s',async(code,b)=>{
+ const {container}=render(<MemoryRouter><Board code={code} currentUser={{id:3}}/></MemoryRouter>)
+ await screen.findByRole('navigation',{name:'项目阶段'})
+ expect(container.querySelector('[data-pen-node]').dataset.penNode).toBe(b.id)
+ expect([...container.querySelectorAll('[data-node]')].map(x=>x.dataset.node).sort()).toEqual(b.frames.map(x=>x.id).sort())
+ expect(container.querySelector('.pen-contextbar,.decision-platform,.collaboration-workspace,.pen-scene')).toBeNull()
+ expect(screen.queryByText('海湾现场 · 秋季专场')).toBeNull()
+ expect(screen.queryByRole('textbox',{name:'记录名称'})).toBeNull()
+ if(code==='BR09D')expect(await screen.findByRole('dialog',{name:'样本来源'})).toBeInTheDocument()
+})
+it('maps old paths to brand boards and leaves unrelated pages alone',()=>{
+ expect(brandRoute('/partnership/evidence/')).toBe('BR05')
+ expect(brandRoute('/collaboration')).toBe('BR03')
+ for(const code of Object.keys(layout.web))expect(brandRoute('/workbench/'+code)).toBe(code)
+ expect(brandRoute('/workbench/BR01/extra')).toBeNull();expect(brandRoute('/workbench/I01')).toBeNull()
+})
+it.each([['BR07','合作目标','曝光','互动'],['BR05','协作状态','全部','待补件']])(
+ 'keeps the %s round choices selectable by their visible labels',async(code,group,initial,target)=>{
+  render(<MemoryRouter><Board code={code} currentUser={{id:3}}/></MemoryRouter>)
+  const choices=within(await screen.findByRole('group',{name:group}))
+  expect(choices.getByRole('button',{name:initial,pressed:true})).toHaveClass('bp-choice')
+  fireEvent.click(choices.getByRole('button',{name:target}))
+  expect(choices.getByRole('button',{name:target,pressed:true})).toHaveClass('bp-choice')
+  expect(choices.getByRole('button',{name:initial,pressed:false})).toBeEnabled()
+ })
+it('lets the BR08 filters and empty state grow beyond the Pen minimum height',async()=>{
+ const {container}=render(<MemoryRouter><Board code="BR08" currentUser={{id:3}}/></MemoryRouter>)
+ await screen.findByRole('heading',{name:'品牌目标、目标客群与合作条件'})
+ const panel=container.querySelector('[data-panel="当前步骤所需资料"]')
+ expect(panel.style.minHeight).toBeTruthy()
+ expect(panel.style.height).toBe('')
+ expect(panel.style.overflowY).toBe('')
+ expect(within(panel).getByRole('heading',{name:'受众与合作权益'})).toBeInTheDocument()
+})
+it('reports filtered candidates and clears conditions even when results are visible', async()=>{
+ getBrandWorkspace.mockResolvedValueOnce({data:{data:{projects:[
+  {id:1,name:'成都城市音乐节',city:'成都',schedule:'2027-01-03'},
+  {id:2,name:'昆明跨年音乐会',city:'昆明',schedule:'2026-12-31'},
+ ],favorites:[{project_id:1,revision:1}]}}})
+ render(<MemoryRouter><BrandProjectData mode="filters"/></MemoryRouter>)
+ const panel=within(await screen.findByRole('region',{name:'受众与合作权益'}))
+ const filter=within(panel.getByRole('group',{name:'合作候选筛选'}))
+ const reset=filter.getByRole('button',{name:'清除筛选'})
+ const search=filter.getByRole('searchbox',{name:'搜索合作项目'})
+ expect(reset).toBeDisabled()
+ fireEvent.change(search,{target:{value:' 成都 '}})
+ expect(panel.getByRole('status')).toHaveTextContent('2 个项目')
+ await userEvent.click(filter.getByRole('button',{name:'搜索',exact:true}))
+ expect(panel.getByRole('status')).toHaveTextContent('1 个项目')
+ fireEvent.click(filter.getByRole('checkbox',{name:'只看收藏'}))
+ expect(panel.getByRole('status')).toHaveTextContent('1 个项目')
+ expect(panel.getByText('成都城市音乐节')).toBeInTheDocument()
+ fireEvent.click(reset)
+ expect(filter.getByRole('searchbox')).toHaveValue('')
+ expect(filter.getByRole('checkbox',{name:'只看收藏'})).not.toBeChecked()
+ expect(panel.getByRole('status')).toHaveTextContent('2 个项目')
+ await userEvent.type(search,'昆明{Enter}')
+ expect(panel.getByText('昆明跨年音乐会')).toBeInTheDocument()
+ expect(panel.getByRole('status')).toHaveTextContent('1 个项目')
+ vi.setSystemTime(new Date(2027,1,1))
+ const dates=filter.getByRole('button',{name:'演出档期 选择起止日期'})
+ await userEvent.click(dates)
+ const calendar=within(filter.getByRole('group',{name:'选择演出档期'}))
+ await userEvent.click(calendar.getByRole('button',{name:'2027-02-05'}))
+ expect(panel.getByText('1 个项目',{exact:true})).toBeInTheDocument()
+ await userEvent.click(calendar.getByRole('button',{name:'2027-02-01'}))
+ expect(dates).toHaveTextContent('2027-02-01 至 2027-02-05')
+ expect(dates).toHaveAttribute('aria-expanded','false')
+ expect(panel.getByRole('status')).toHaveTextContent('0 个项目')
+ expect(panel.getByText('暂无记录')).toBeInTheDocument()
+ expect(reset).toBeEnabled()
+ await userEvent.click(dates)
+ await userEvent.keyboard('{Escape}')
+ expect(dates).toHaveAttribute('aria-expanded','false')
+ expect(dates).toHaveFocus()
+ await userEvent.click(dates)
+ await userEvent.click(filter.getByRole('button',{name:'清除档期'}))
+ expect(dates).toHaveTextContent('选择起止日期')
+ expect(panel.getByRole('status')).toHaveTextContent('1 个项目')
+})
+it('links the brand homepage to candidate, receipt and evidence work',async()=>{
+ render(<MemoryRouter><Board code="BR01" currentUser={{id:3}}/></MemoryRouter>)
+ const shortcuts=within(await screen.findByRole('navigation',{name:'品牌方常用操作'}))
+ for(const [name,code] of [['找合作候选','BR02'],['跟进需求','BR04'],['核对交付','BR05']])
+  expect(shortcuts.getByRole('link',{name:new RegExp(name)})).toHaveAttribute('href','/workbench/'+code)
+})
+it('submits interest from a discovery-only candidate without exposing formal actions',async()=>{
+ const listing={id:21,name:'云南开放候选',city:'昆明',rights_types:['内容']}
+ getBrandWorkspace.mockResolvedValueOnce({data:{data:{discovery:[listing]}}})
+   .mockResolvedValueOnce({data:{data:{discovery:[listing],interests:[{id:1,project_id:21,status:'pending'}]}}})
+ collaborationMutation.mockResolvedValueOnce({})
+ render(<MemoryRouter><BrandProjectData mode="filters"/></MemoryRouter>)
+ const panel=within(await screen.findByRole('region',{name:'受众与合作权益'}))
+ expect(panel.getByText('云南开放候选')).toBeInTheDocument()
+ expect(panel.queryByRole('link',{name:'填写合作需求'})).not.toBeInTheDocument()
+ expect(panel.queryByText('展开权益与资料来源')).not.toBeInTheDocument()
+ await userEvent.type(panel.getByRole('spinbutton',{name:'预算上限（元）'}),'5000')
+ expect(panel.queryByText('云南开放候选')).not.toBeInTheDocument()
+ await userEvent.click(panel.getByRole('checkbox',{name:'同时查看待报价项目'}))
+ expect(panel.getByText('云南开放候选')).toBeInTheDocument()
+ await userEvent.click(panel.getByRole('button',{name:'提交合作意向',exact:true}))
+ await userEvent.type(panel.getByRole('textbox',{name:'合作意向说明'}),'想了解联合推广')
+ await userEvent.click(panel.getByRole('button',{name:'确认提交意向'}))
+ expect(collaborationMutation).toHaveBeenCalledWith('brand-interests',{project_id:21,note:'想了解联合推广'},expect.any(String))
+ expect(await panel.findByText('合作意向已提交，待审核')).toBeInTheDocument()
+})
+it('sets a named account scope and approves only through the management action',async()=>{
+ const state={projects:[{id:21,name:'云南开放候选'}],brands:[{id:8,name:'品牌甲'}],interests:[
+  {id:16,status:'pending',revision:2,project_name:'云南开放候选',brand_name:'品牌甲',note:'合作咨询'},
+ ]}
+ collaborationClient.get.mockResolvedValue({data:{data:state}})
+ collaborationMutation.mockResolvedValue({})
+ render(<BrandDiscoveryManagement/>)
+ await userEvent.click(screen.getByRole('button',{name:'管理品牌合作'}))
+ await userEvent.selectOptions(await screen.findByLabelText('设置开放的项目'),'21')
+ await userEvent.selectOptions(screen.getByLabelText('品牌可见范围'),'selected')
+ const save=screen.getByRole('button',{name:'保存开放设置'})
+ expect(save).toBeDisabled()
+ await userEvent.click(screen.getByRole('checkbox',{name:/品牌甲/}))
+ await userEvent.click(screen.getByRole('checkbox',{name:'内容'}))
+ await userEvent.click(save)
+ expect(collaborationMutation).toHaveBeenCalledWith('brand-discovery/21',{scope:'selected',brand_user_ids:[8],rights_types:['内容'],revision:null},expect.any(String))
+ await userEvent.click(await screen.findByRole('button',{name:'批准并开通协作'}))
+ expect(collaborationMutation).toHaveBeenCalledWith('brand-interests/16/review',{decision:'approve',revision:2,note:''},expect.any(String))
+})
+it('does not substitute another project when a linked project cannot be opened',async()=>{
+ render(<MemoryRouter initialEntries={['/workbench/BR03?project=99']}><Board code="BR03" currentUser={{id:3}}/></MemoryRouter>)
+ expect(await screen.findByText(/当前项目不在你的授权范围内/)).toBeInTheDocument()
+ expect(screen.queryByRole('button',{name:'保存草稿'})).toBeNull()
+})

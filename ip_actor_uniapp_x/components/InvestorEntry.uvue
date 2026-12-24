@@ -1,0 +1,17 @@
+<template>
+ <!-- #ifdef H5 -->
+ <InvestorMobile :code="code" />
+ <!-- #endif -->
+ <!-- #ifndef H5 -->
+ <PenPage :code="code" />
+ <!-- #endif -->
+</template>
+<script setup lang="uts">
+// #ifdef H5
+import InvestorMobile from './InvestorMobile.uvue'
+// #endif
+// #ifndef H5
+import PenPage from './PenPage.uvue'
+// #endif
+defineProps({code:{type:String,required:true}})
+</script>

@@ -1,0 +1,2 @@
+FROM ip-actor-web:report-suites-20261221-v1
+COPY dist/ /usr/share/nginx/html/

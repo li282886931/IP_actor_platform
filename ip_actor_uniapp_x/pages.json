@@ -99,49 +99,57 @@
     {
       "path": "pages/g01/index",
       "style": {
+        "navigationStyle": "custom",
         "navigationBarTitleText": "政府／文旅概览"
       }
     },
     {
       "path": "pages/g02/index",
       "style": {
+        "navigationStyle": "custom",
         "navigationBarTitleText": "报批与安全材料"
       }
     },
     {
       "path": "pages/g03/index",
       "style": {
+        "navigationStyle": "custom",
         "navigationBarTitleText": "项目补件要求"
       }
     },
     {
       "path": "pages/g04/index",
       "style": {
+        "navigationStyle": "custom",
         "navigationBarTitleText": "补件要求已发送"
       }
     },
     {
       "path": "pages/a01/index",
       "style": {
-        "navigationBarTitleText": "艺人概览"
+        "navigationBarTitleText": "艺人概览",
+        "navigationStyle": "custom"
       }
     },
     {
       "path": "pages/a02/index",
       "style": {
-        "navigationBarTitleText": "演出邀请与履约"
+        "navigationBarTitleText": "演出邀请与履约",
+        "navigationStyle": "custom"
       }
     },
     {
       "path": "pages/a03/index",
       "style": {
-        "navigationBarTitleText": "提交履约结果"
+        "navigationBarTitleText": "提交履约结果",
+        "navigationStyle": "custom"
       }
     },
     {
       "path": "pages/a04/index",
       "style": {
-        "navigationBarTitleText": "任务结果已提交"
+        "navigationBarTitleText": "任务结果已提交",
+        "navigationStyle": "custom"
       }
     },
     {
@@ -189,13 +197,15 @@
     {
       "path": "pages/g06/index",
       "style": {
+        "navigationStyle": "custom",
         "navigationBarTitleText": "资产盘活与成效核验"
       }
     },
     {
       "path": "pages/a06/index",
       "style": {
-        "navigationBarTitleText": "动态作品与成长"
+        "navigationBarTitleText": "动态作品与成长",
+        "navigationStyle": "custom"
       }
     },
     {
@@ -243,13 +253,15 @@
     {
       "path": "pages/g07/index",
       "style": {
+        "navigationStyle": "custom",
         "navigationBarTitleText": "城市项目指引与结果"
       }
     },
     {
       "path": "pages/a07/index",
       "style": {
-        "navigationBarTitleText": "艺人履约指引与结果"
+        "navigationBarTitleText": "艺人履约指引与结果",
+        "navigationStyle": "custom"
       }
     },
     {
@@ -369,12 +381,14 @@
     {
       "path": "pages/a08/index",
       "style": {
-        "navigationBarTitleText": "艺人资料作品与粉丝活动"
+        "navigationBarTitleText": "艺人资料作品与粉丝活动",
+        "navigationStyle": "custom"
       }
     },
     {
       "path": "pages/g08/index",
       "style": {
+        "navigationStyle": "custom",
         "navigationBarTitleText": "场馆资产与城市承接条件"
       }
     },
@@ -735,18 +749,21 @@
     {
       "path": "pages/a09/index",
       "style": {
-        "navigationBarTitleText": "同行对比与评分解释"
+        "navigationBarTitleText": "同行对比与评分解释",
+        "navigationStyle": "custom"
       }
     },
     {
       "path": "pages/a10/index",
       "style": {
-        "navigationBarTitleText": "城市巡演机会与需求信号"
+        "navigationBarTitleText": "城市巡演机会与需求信号",
+        "navigationStyle": "custom"
       }
     },
     {
       "path": "pages/g09/index",
       "style": {
+        "navigationStyle": "custom",
         "navigationBarTitleText": "文旅消费与补贴成效核验"
       }
     },
@@ -879,13 +896,15 @@
     {
       "path": "pages/g09-d/index",
       "style": {
+        "navigationStyle": "custom",
         "navigationBarTitleText": "文旅消费与补贴成效核验 · 抽屉展开"
       }
     },
     {
       "path": "pages/a10-d/index",
       "style": {
-        "navigationBarTitleText": "城市巡演机会与需求信号 · 抽屉展开"
+        "navigationBarTitleText": "城市巡演机会与需求信号 · 抽屉展开",
+        "navigationStyle": "custom"
       }
     },
     {
@@ -966,6 +985,86 @@
         "navigationStyle": "custom",
         "navigationBarTitleText": "对话问答",
         "disableScroll": true
+      }
+    },
+    {
+      "path": "pages/share/index",
+      "style": {
+        "navigationBarTitleText": "分享锐音场",
+        "enableShareAppMessage": true,
+        "enableShareTimeline": true
+      }
+    },
+    {
+      "path": "pages/preferences/index",
+      "style": {
+        "navigationBarTitleText": "个人关注"
+      }
+    },
+    {
+      "path": "pages/a11/index",
+      "style": {
+        "navigationBarTitleText": "还没有演出项目？从这里开始"
+      }
+    },
+    {
+      "path": "pages/a12/index",
+      "style": {
+        "navigationBarTitleText": "你的艺名是什么？"
+      }
+    },
+    {
+      "path": "pages/a13/index",
+      "style": {
+        "navigationBarTitleText": "找适合第一次投递的演出"
+      }
+    },
+    {
+      "path": "pages/a14/index",
+      "style": {
+        "navigationBarTitleText": "先看清条件，再决定要不要投"
+      }
+    },
+    {
+      "path": "pages/a15/index",
+      "style": {
+        "navigationBarTitleText": "这份投递，主办方会看到什么"
+      }
+    },
+    {
+      "path": "pages/a16/index",
+      "style": {
+        "navigationBarTitleText": "投出之后，知道进展，也能继续找"
+      }
+    },
+    {
+      "path": "pages/a12a/index",
+      "style": {
+        "navigationBarTitleText": "你平时在哪个城市演出？"
+      }
+    },
+    {
+      "path": "pages/a12b/index",
+      "style": {
+        "navigationBarTitleText": "你通常怎么演？"
+      }
+    },
+    {
+      "path": "pages/a12c/index",
+      "style": {
+        "navigationBarTitleText": "有一段演出或排练可以分享吗？"
+      }
+    },
+    {
+      "path": "pages/a12d/index",
+      "style": {
+        "navigationBarTitleText": "确认你的艺人名片"
+      }
+    },
+    {
+      "path": "pages/b41/index",
+      "style": {
+        "navigationBarTitleText": "把一个演出需求开放给新人"
       }
     }
   ],

@@ -2,10 +2,12 @@ from app.core.responses import json_ok
 from app.database import get_db
 from app.integrations import connectors as connector_integration
 from app.integrations import connector_runtime
+from app.integrations.builtin_skills import SKILL_KEYS, authorize as authorize_skill
 from app.integrations import douyin_mcp
 from app.integrations import weibo_api
 from app.integrations.baidu_search import fetch_baidu_search
 from app.integrations.volcengine_search import fetch_volcengine_search
+from app.integrations.project_public_search import fetch_keyword_matches
 from app.models import AlertEvent
 from app.models import Assumption
 from app.models import DataAsset
@@ -42,7 +44,7 @@ from fastapi import HTTPException
 from fastapi import Header
 from app.services import live_analysis
 from app.services.project_data import build_project_data, data_readings
-from app.services.public_collection import local_activity_context
+from app.services.public_collection import local_activity_context, project_search_keywords
 from sqlalchemy.orm import Session
 from typing import Optional
 import hashlib
@@ -149,8 +151,19 @@ def build_project_analysis_result(db: Session, project: Project, version: Projec
     }
 
 @router.post('/external-data/jobs')
-def create_external_data_job(payload: ExternalDataJobIn, db: Session = Depends(get_db)):
-    tenant, user = get_or_create_default_context(db)
+def create_external_data_job(payload: ExternalDataJobIn, db: Session = Depends(get_db),
+                             authorization: Optional[str] = Header(default=None),
+                             x_tenant_id: Optional[int] = Header(default=None)):
+    source = db.query(DataSource).filter_by(id=(payload.parameters or {}).get('data_source_id')).first()
+    if payload.provider in SKILL_KEYS or source and source.connector_key in SKILL_KEYS:
+        from app.services.auth import resolve_request_context
+        ctx = resolve_request_context(db, authorization=authorization or '', tenant_header=x_tenant_id)
+        if not source or source.connector_key not in SKILL_KEYS or payload.source_type != 'skill':
+            raise HTTPException(400, '内置 Skill 数据源与任务类型不匹配')
+        authorize_skill(db, ctx, payload.project_id, source)
+        tenant, user = ctx.tenant, ctx.user
+    else:
+        tenant, user = get_or_create_default_context(db)
     if payload.project_id:
         project = db.query(Project).filter(Project.id == payload.project_id, Project.tenant_id == tenant.id).first()
         if not project:
@@ -349,33 +362,86 @@ def resolve_alert(alert_id: int, db: Session = Depends(get_db)):
     return _update_alert_status(alert_id, 'resolved', db)
 
 @router.get('/external-data/jobs')
-def list_external_data_jobs(project_id: Optional[int] = None, db: Session = Depends(get_db)):
-    tenant_id = get_default_tenant_id(db)
+def list_external_data_jobs(project_id: Optional[int] = None, db: Session = Depends(get_db),
+                            authorization: Optional[str] = Header(default=None),
+                            x_tenant_id: Optional[str] = Header(default=None)):
+    from app.services.auth import resolve_request_context
+    ctx = resolve_request_context(db, authorization=authorization, tenant_header=x_tenant_id) if authorization else None
+    tenant_id = ctx.tenant.id if ctx else get_default_tenant_id(db)
     query = db.query(ExternalDataJob).filter(ExternalDataJob.tenant_id == tenant_id)
     if project_id:
         query = query.filter(ExternalDataJob.project_id == project_id)
     jobs = query.order_by(ExternalDataJob.id.desc()).all()
-    return json_ok([serialize_external_data_job(job) for job in jobs])
+    visible = []
+    for job in jobs:
+        source = db.query(DataSource).filter_by(id=(job.parameters or {}).get('data_source_id')).first()
+        if job.provider in SKILL_KEYS or source and source.connector_key in SKILL_KEYS:
+            if not ctx:
+                continue
+            try:
+                _skill_job_access(db, ctx, job, source)
+            except HTTPException:
+                continue
+        visible.append(serialize_external_data_job(job))
+    return json_ok(visible)
+
+
+def _skill_job_access(db, ctx, job, source):
+    if (ctx.tenant.id != job.tenant_id or job.requested_by != ctx.user.id
+            or not source or source.connector_key not in SKILL_KEYS or source.status != 'active'):
+        raise HTTPException(403, '请使用自己的账号执行已激活的 Skill')
+    authorize_skill(db, ctx, job.project_id, source)
+    # A source role change after execution must not expose stored excerpts.
+    from app.services.project_data import snapshot_access
+    value = (((job.result or {}).get('asset') or {}).get('records') or [{}])[0].get('value_json') or {}
+    refs = value.get('references') or []
+    for ref in refs:
+        if 'source_id' in ref:
+            origin = db.query(DataSource).filter_by(id=ref['source_id'], tenant_id=ctx.tenant.id).first()
+            if not origin or origin.status in {'disabled', 'inactive', 'revoked'}:
+                raise HTTPException(403, 'Skill 结果引用的数据源已撤回')
+    snapshot_access(db, ctx, {'project_id': job.project_id,
+                             'sources': [{'source_id': r['source_id']} for r in refs if 'source_id' in r]})
 
 @router.get('/external-data/jobs/{job_id}')
-def get_external_data_job(job_id: int, db: Session = Depends(get_db)):
-    tenant_id = get_default_tenant_id(db)
+def get_external_data_job(job_id: int, db: Session = Depends(get_db),
+                          authorization: Optional[str] = Header(default=None),
+                          x_tenant_id: Optional[str] = Header(default=None)):
+    from app.services.auth import resolve_request_context
+    ctx = resolve_request_context(db, authorization=authorization, tenant_header=x_tenant_id) if authorization else None
+    tenant_id = ctx.tenant.id if ctx else get_default_tenant_id(db)
     job = db.query(ExternalDataJob).filter(ExternalDataJob.id == job_id, ExternalDataJob.tenant_id == tenant_id).first()
     if not job:
         raise HTTPException(status_code=404, detail='External data job not found')
+    source = db.query(DataSource).filter_by(id=(job.parameters or {}).get('data_source_id')).first()
+    if job.provider in SKILL_KEYS or source and source.connector_key in SKILL_KEYS:
+        if not ctx:
+            raise HTTPException(401, '登录后查看 Skill 结果')
+        _skill_job_access(db, ctx, job, source)
     return json_ok(serialize_external_data_job(job))
 
 @router.post('/external-data/jobs/{job_id}/run')
 def run_external_data_job(job_id: int, db: Session = Depends(get_db),
                           authorization: Optional[str] = Header(default=None),
                           x_tenant_id: Optional[str] = Header(default=None)):
-    return _run_external_data_job(job_id, db, get_default_tenant_id(db), authorization, x_tenant_id)
+    from app.services.auth import resolve_request_context
+    tenant_id = (resolve_request_context(db, authorization=authorization, tenant_header=x_tenant_id).tenant.id
+                 if authorization else get_default_tenant_id(db))
+    return _run_external_data_job(job_id, db, tenant_id, authorization, x_tenant_id)
 
 
 def _run_external_data_job(job_id, db, tenant_id, authorization=None, x_tenant_id=None):
     job = db.query(ExternalDataJob).filter(ExternalDataJob.id == job_id, ExternalDataJob.tenant_id == tenant_id).first()
     if not job:
         raise HTTPException(status_code=404, detail='External data job not found')
+    ctx = None
+    skill_source = db.query(DataSource).filter_by(id=(job.parameters or {}).get('data_source_id')).first()
+    if job.provider in SKILL_KEYS or skill_source and skill_source.connector_key in SKILL_KEYS:
+        from app.services.auth import resolve_request_context
+        ctx = resolve_request_context(db, authorization=authorization or '', tenant_header=x_tenant_id)
+        if ctx.tenant.id != job.tenant_id or not skill_source or skill_source.connector_key not in SKILL_KEYS:
+            raise HTTPException(403, 'Skill context access denied')
+        _skill_job_access(db, ctx, job, skill_source)
     # The new paid search requires a valid session and project management duty.
     search_source = db.query(DataSource).filter(
         DataSource.id == (job.parameters or {}).get('data_source_id'),
@@ -497,11 +563,15 @@ def _run_external_data_job(job_id, db, tenant_id, authorization=None, x_tenant_i
             db.commit()
             db.refresh(job)
             return json_ok(serialize_external_data_job(job))
-    if source and source.connector_key in {'baidu_search', 'volcengine_search'}:
+    if source and source.connector_key in {'baidu_search', 'volcengine_search'} | SKILL_KEYS:
         # Serialize imports per registration to prevent concurrent duplicate writes.
-        db.query(DataSource).filter(
+        source = db.query(DataSource).filter(
             DataSource.id == source.id, DataSource.tenant_id == tenant_id,
-        ).with_for_update().one()
+        ).populate_existing().with_for_update().one()
+        if source.connector_key in SKILL_KEYS:
+            authorize_skill(db, ctx, job.project_id, source)
+            if source.status != 'active':
+                raise HTTPException(403, 'Skill 数据源已停用或尚未激活')
         job = db.query(ExternalDataJob).filter(
             ExternalDataJob.id == job.id,
         ).populate_existing().with_for_update().one()
@@ -539,14 +609,23 @@ def _run_external_data_job(job_id, db, tenant_id, authorization=None, x_tenant_i
                     parameters = job.parameters or {}
                     fetch_search = (fetch_volcengine_search if source.connector_key == 'volcengine_search'
                                     else fetch_baidu_search)
-                    connector_payload = fetch_search(credential, {
+                    search_parameters = {
                         **(source.scope_config or {}),
                         **parameters,
                         "query": parameters.get("query") or job.query,
                         "artist": parameters.get("artist") or (project.artist_name if project else ""),
                         "city": parameters.get("city") or (project.city if project else ""),
                         "performance": parameters.get("performance") or (project.schedule if project else ""),
-                    })
+                    }
+                    if job.purpose == 'public_collection' and project:
+                        allowed_projects = (source.scope_config or {}).get('project_ids')
+                        if allowed_projects and project.id not in allowed_projects:
+                            raise ValueError('Search source outside project scope')
+                        connector_payload = fetch_keyword_matches(
+                            fetch_search, credential, search_parameters, project_search_keywords(project),
+                        )
+                    else:
+                        connector_payload = fetch_search(credential, search_parameters)
                 else:
                     connector_payload = connector_integration.fetch_qweather_daily_forecast(
                         credential,
@@ -563,6 +642,7 @@ def _run_external_data_job(job_id, db, tenant_id, authorization=None, x_tenant_i
                     definition,
                     project,
                     job.parameters or {},
+                    db=db, ctx=ctx,
                 )
                 value = raw_result if isinstance(raw_result, dict) else {
                     "value": raw_result,
@@ -585,7 +665,8 @@ def _run_external_data_job(job_id, db, tenant_id, authorization=None, x_tenant_i
                         "entity_id": str(project.id if project else tenant_id),
                         "metric_key": "connector_result",
                         "value_json": value,
-                        "confidence": 70,
+                        "confidence": 0 if source.connector_key in SKILL_KEYS else 70,
+                        "record_status": "needs_review",
                     }],
                 }
         except Exception:
@@ -594,7 +675,7 @@ def _run_external_data_job(job_id, db, tenant_id, authorization=None, x_tenant_i
             job.result = {
                 "data_source_id": source.id,
                 "connector_key": source.connector_key,
-                "network_called": True,
+                "network_called": source.connector_key not in SKILL_KEYS,
             }
             db.commit()
             db.refresh(job)
@@ -609,14 +690,14 @@ def _run_external_data_job(job_id, db, tenant_id, authorization=None, x_tenant_i
             DataAsset.data_source_id == source.id,
             DataAsset.content_hash == content_hash,
         )
-        if source.connector_key in {'baidu_search', 'volcengine_search'}:
+        if source.connector_key in {'baidu_search', 'volcengine_search'} | SKILL_KEYS:
             asset_query = asset_query.with_for_update()
         asset = asset_query.first()
         if asset:
             records_query = db.query(DataRecord).filter(
                 DataRecord.asset_id == asset.id,
             )
-            if source.connector_key in {'baidu_search', 'volcengine_search'}:
+            if source.connector_key in {'baidu_search', 'volcengine_search'} | SKILL_KEYS:
                 records_query = records_query.with_for_update()
             records = records_query.order_by(DataRecord.id).all()
         else:
@@ -664,6 +745,7 @@ def _run_external_data_job(job_id, db, tenant_id, authorization=None, x_tenant_i
                         "connector_key": source.connector_key,
                         "operation": connector_payload["operation"],
                         "source_id": source.id,
+                        **({"requested_by": job.requested_by} if source.connector_key in SKILL_KEYS else {}),
                         **item.get("lineage", {}),
                     },
                 )
@@ -675,7 +757,7 @@ def _run_external_data_job(job_id, db, tenant_id, authorization=None, x_tenant_i
         evidence_query = db.query(Evidence).filter(
             Evidence.project_id == job.project_id, Evidence.source == source_label,
         )
-        if source.connector_key in {'baidu_search', 'volcengine_search'}:
+        if source.connector_key in {'baidu_search', 'volcengine_search'} | SKILL_KEYS:
             evidence_query = evidence_query.with_for_update()
         evidence = next((
             item for item in evidence_query
@@ -696,6 +778,7 @@ def _run_external_data_job(job_id, db, tenant_id, authorization=None, x_tenant_i
                     "connector_key": source.connector_key,
                     "operation": connector_payload["operation"],
                     "requires_human_verification": True,
+                    **({"skill_job_id": job.id} if source.connector_key in SKILL_KEYS else {}),
                     **({"query": (job.parameters or {}).get("query") or job.query,
                         "references": [
                             item["value_json"] for item in connector_payload["records"]
@@ -707,7 +790,7 @@ def _run_external_data_job(job_id, db, tenant_id, authorization=None, x_tenant_i
         job.result = {
             "data_source_id": source.id,
             "connector_key": source.connector_key,
-            "network_called": True,
+            "network_called": source.connector_key not in SKILL_KEYS,
             "asset": serialize_data_asset(asset, records),
             "evidence_id": evidence.id,
             "item_count": len(records),
@@ -716,6 +799,8 @@ def _run_external_data_job(job_id, db, tenant_id, authorization=None, x_tenant_i
                if source.connector_key == 'volcengine_search' else {}),
             **({"reference_count": len(connector_payload["records"])}
                if source.connector_key in {'baidu_search', 'volcengine_search'} else {}),
+            **({"search_coverage": connector_payload["search_coverage"]}
+               if "search_coverage" in connector_payload else {}),
             "requires_human_verification": True,
         }
         job.status = 'completed'
@@ -878,11 +963,11 @@ def agent_chat(payload: AgentChatIn, db: Session = Depends(get_db),
 
 
 @router.get('/projects/{project_id}/data-context')
-def project_data_context(project_id: int, db: Session = Depends(get_db),
+def project_data_context(project_id: int, include_draft_candidates: bool = False, db: Session = Depends(get_db),
                          authorization: Optional[str] = Header(default=None),
                          x_tenant_id: Optional[str] = Header(default=None)):
     context, project = live_analysis.context_for_project(db, authorization, x_tenant_id, project_id)
-    return json_ok(build_project_data(db, context, project))
+    return json_ok(build_project_data(db, context, project, include_draft_candidates=include_draft_candidates))
 
 
 @router.get('/agent/sources')

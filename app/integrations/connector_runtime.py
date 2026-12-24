@@ -65,7 +65,8 @@ def execution_block_reason(source, definition, parameters):
     return ""
 
 
-def execute_registration(source, definition, project, parameters):
+def execute_registration(source, definition, project, parameters, *, db=None, ctx=None):
+    from app.integrations.builtin_skills import SKILL_KEYS
     if source.source_kind == "skill":
         runner = SKILL_RUNNER_REGISTRY[_skill_runner_key(source, definition)]
         result = runner(
@@ -74,6 +75,7 @@ def execute_registration(source, definition, project, parameters):
             project=project,
             parameters=parameters or {},
             connection_test=False,
+            **({"db": db, "ctx": ctx} if source.connector_key in SKILL_KEYS else {}),
         )
         return live_reads.redact(result)
     return live_reads.read_source(

@@ -17,7 +17,7 @@ export default function AudienceWorkspace({ mode = 'overview' }) {
   return <div className="page-stack role-workspace audience-workspace">
     <section className="page-lead"><div><h2>{({ overview: '我的现场', discover: '演出发现', reservations: '我的预约', demand: '地区呼声榜' })[mode]}</h2><p>发现演出，表达想看意向，查看当前账号的预约登记。</p></div>
       {mode !== 'reservations' && <Link className="button button-secondary" to="/audience/reservations">查看我的预约 · {reservations.length}</Link>}</section>
-    {mode === 'overview' && <PersonalInbox personal={personal} role="C" data={workspace.data} />}
+    {mode === 'overview' && <PersonalInbox personal={personal} role="Audience" data={workspace.data} />}
     {mode !== 'reservations' && <AudienceDemand />}
     {mode !== 'reservations' && mode !== 'demand' && <section><div className="workspace-filters">
       <label className="field"><span>搜索演出、艺人或城市</span><input value={query} onChange={e => setQuery(e.target.value)} placeholder="输入演出、艺人或城市" /></label>

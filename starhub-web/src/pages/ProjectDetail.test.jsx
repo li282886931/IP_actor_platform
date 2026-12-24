@@ -100,8 +100,8 @@ describe('ProjectDetail', () => {
   beforeEach(() => {
     localStorage.setItem('starhub-login', 'true')
     localStorage.setItem('starhub-token', 'project-session')
-    localStorage.setItem('starhub-role', 'B')
-    localStorage.setItem('starhub-user', JSON.stringify({ account: 'b_user', role: 'B', group_code: 'B' }))
+    localStorage.setItem('starhub-role', 'Organizer')
+    localStorage.setItem('starhub-user', JSON.stringify({ account: 'b_user', role: 'Organizer', group_code: 'Organizer' }))
     createProject.mockResolvedValue({ data: { data: {} } })
     createUser.mockResolvedValue({ data: { data: {} } })
     deleteUser.mockResolvedValue({ data: { data: {} } })
@@ -163,7 +163,7 @@ describe('ProjectDetail', () => {
       data: { data: [{ id: 3, title: '上座率假设', content: '中性预计 85%', confidence: 80, status: 'active' }] },
     })
     listGates.mockResolvedValue({
-      data: { data: [{ id: 4, name: '安全审批', status: 'pending', required_evidence: '审批回执', owner_group: 'G' }] },
+      data: { data: [{ id: 4, name: '安全审批', status: 'pending', required_evidence: '审批回执', owner_group: 'Government' }] },
     })
     listRisks.mockResolvedValue({
       data: { data: [{ id: 5, title: '天气影响入场', level: 'medium', mitigation: '加开接驳', status: 'open' }] },
@@ -189,7 +189,7 @@ describe('ProjectDetail', () => {
       },
     })
     createAssumption.mockResolvedValue({ data: { data: { id: 11, title: '二开票假设', content: '追加 5000 张', confidence: 65, status: 'active' } } })
-    createGate.mockResolvedValue({ data: { data: { id: 12, name: '消防验收', status: 'pending', required_evidence: '验收文件', owner_group: 'G' } } })
+    createGate.mockResolvedValue({ data: { data: { id: 12, name: '消防验收', status: 'pending', required_evidence: '验收文件', owner_group: 'Government' } } })
     createRisk.mockResolvedValue({ data: { data: { id: 13, title: '交通拥堵', level: 'high', mitigation: '错峰入场', status: 'open' } } })
     generateFeasibilityReport.mockResolvedValue({
       data: {

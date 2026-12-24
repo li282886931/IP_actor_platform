@@ -1,6 +1,6 @@
 // Shared form contracts and page state; business calculations remain on the server.
 export const ENTRY_SCREENS = ['S25', 'S34', 'S35', 'S43', 'S45', 'S50']
-export const READ_ROLES = ['B', 'Investor', 'Brand', 'G', 'Artist']
+export const READ_ROLES = ['Organizer', 'Investor', 'Brand', 'Government', 'Artist']
 export const roleOf = user => user && (user.group_code || user.role) || ''
 export const canEnter = (screen, project, user) => ENTRY_SCREENS.includes(screen) && Number(project) > 0 && READ_ROLES.includes(roleOf(user))
 const clone = value => JSON.parse(JSON.stringify(value))

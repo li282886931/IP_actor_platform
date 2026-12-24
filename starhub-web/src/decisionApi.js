@@ -3,6 +3,8 @@ import { getAuthHeaders } from './httpClient'
 
 const headers = getAuthHeaders
 export const getDecisionWorkspace = () => API.get('/decision/workspace', { headers: headers() })
+export const getCalendarProjectData = (id, signal) => API.get(`/projects/${id}/data-context`, { headers: headers(), signal })
+export const getProjectWeatherForecast = (id, signal) => API.get(`/projects/${id}/weather-forecast`, { headers: headers(), signal })
 export const decisionMutation = (path, body, requestKey) => {
   const payload = { ...body, request_key: requestKey }
   const config = { headers: headers() }

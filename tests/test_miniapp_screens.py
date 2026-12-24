@@ -1,3 +1,4 @@
+from test_main import organizer_project_headers
 import os
 
 os.environ.setdefault("DATABASE_URL", "sqlite://")
@@ -1180,7 +1181,7 @@ def test_project_create_persists_extended_finance_inputs(monkeypatch):
     client, _ = make_screen_client(monkeypatch)
     try:
         response = client.post(
-            "/projects",
+            "/projects", headers=organizer_project_headers(),
             json={
                 "name": "完整财务参数项目",
                 "available_funds": 6000000,
@@ -1626,7 +1627,7 @@ def test_judgement_screens_aggregate_current_version_risks_gates_and_latest_deci
                 name="场地审批",
                 status="blocked",
                 required_evidence="场地批文",
-                owner_group="B",
+                owner_group="Organizer",
             ),
             models.Decision(
                 project_id=project.id,
@@ -1723,7 +1724,7 @@ def test_evidence_screens_return_saved_records_conflicts_gaps_and_parse_results(
             name="补齐合同",
             status="pending",
             required_evidence="正式场馆合同",
-            owner_group="B",
+            owner_group="Organizer",
         )
         db.add_all([parse_job, gate])
         db.commit()
@@ -2380,7 +2381,8 @@ def test_project_creation_persists_selected_entity_ids(monkeypatch):
         tenant, _ = services.get_or_create_default_context(db)
         artist = models.Artist(name="选择艺人")
         venue = models.Venue(tenant_id=tenant.id, name="选择场馆", city="南京", source="manual")
-        source_project = models.Project(tenant_id=tenant.id, name="来源项目")
+        organizer = db.query(models.User).filter_by(account="b_user").one()
+        source_project = models.Project(tenant_id=tenant.id, name="来源项目", created_by=organizer.id)
         db.add_all([artist, venue, source_project])
         db.commit()
         artist_id = artist.id
@@ -2391,7 +2393,7 @@ def test_project_creation_persists_selected_entity_ids(monkeypatch):
 
     try:
         response = client.post(
-            "/projects",
+            "/projects", headers=organizer_project_headers(),
             json={
                 "name": "使用真实选择的新项目",
                 "artist_id": artist_id,
@@ -2769,7 +2771,7 @@ def test_account_collaboration_and_privacy_screens_read_scoped_saved_state(monke
             account="account_member",
             name="协作成员",
             phone="13800000001",
-            group_code="C",
+            group_code="Audience",
             status="active",
         )
         outsider = models.User(
@@ -2830,6 +2832,7 @@ def test_account_collaboration_and_privacy_screens_read_scoped_saved_state(monke
         ])
         db.commit()
         member_id = member.id
+        expected_member_ids = {row.user_id for row in db.query(models.TenantMember).filter_by(tenant_id=tenant.id)}
         token = services.create_session_token(user.id, tenant.id)
     finally:
         db.close()
@@ -2852,10 +2855,8 @@ def test_account_collaboration_and_privacy_screens_read_scoped_saved_state(monke
     assert responses["S60"]["items"][0]["context"]["capability"] == "project_analysis"
     assert responses["S71"]["summary"]["subtitle"] == "隐私授权与工作能力"
     assert responses["S67"]["options"]["user"]["id"] == user.id
-    assert {item["context"]["user_id"] for item in responses["S68"]["items"]} == {
-        user.id,
-        member_id,
-    }
+    assert {item["context"]["user_id"] for item in responses["S68"]["items"]} == expected_member_ids
+    assert member_id in expected_member_ids
     assert [item["title"] for item in responses["S69"]["items"]] == ["当前用户通知"]
     assert responses["S70"]["options"]["setting"]["theme"] == "light"
     assert responses["S71"]["options"]["privacy_consents"][0]["scope"] == "profile"
